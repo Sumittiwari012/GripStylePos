@@ -25,6 +25,9 @@ import { downloadToVerifyPdf } from "./toVerifyPdf";
 const isCounted = (l) => !!l.status && l.status !== "Pending" && l.status !== "OnHold";
 // counted by a manager and not yet verified / sent back by the incharge or owner
 const isToVerify = (l) => isCounted(l) && (!l.reviewStatus || l.reviewStatus === "None");
+// has a remark: the manager's reason / note, or the incharge / owner note
+const hasRemarks = (l) => !!(l.reviewNote || l.reasonCode || l.note);
+const isSentBack = (l) => l.reviewStatus === "SentBack";
 const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 const sum = (arr, f) => arr.reduce((n, x) => n + (Number(f(x)) || 0), 0);
 
@@ -83,7 +86,7 @@ export default function ReportPage({ who }) {
       : { to: `${ROUTE_BASE}/incharge`, label: "Audit" };
 
   const [q, setQ] = useState("");
-  const [only, setOnly] = useState("all"); // all | counted | notCounted | toVerify
+  const [only, setOnly] = useState("all"); // all | counted | notCounted | toVerify | remarks | sentBack
   const [expand, setExpand] = useState({ open: false, n: 0 });
   const [layout, setLayout] = useViewMode(); // table | card
   const [doneTick, setDoneTick] = useState(0); // a verify / send back went through
@@ -119,6 +122,8 @@ export default function ReportPage({ who }) {
       counted: counted.length,
       notCounted: all.length - counted.length,
       toVerify: all.filter(isToVerify).length,
+      withRemarks: all.filter(hasRemarks).length,
+      sentBack: all.filter(isSentBack).length,
       // manager section
       stockAt: ok("stockAt"),
       physical: ok("physical"),
@@ -201,8 +206,15 @@ export default function ReportPage({ who }) {
 
   const term = q.trim().toLowerCase();
   const view = useMemo(() => {
+    const matchOnly = (l) => {
+      if (only === "all") return true;
+      if (only === "toVerify") return isToVerify(l);
+      if (only === "remarks") return hasRemarks(l);
+      if (only === "sentBack") return isSentBack(l);
+      return (only === "counted") === isCounted(l);
+    };
     const keep = (l) =>
-      (only === "all" || (only === "toVerify" ? isToVerify(l) : (only === "counted") === isCounted(l))) &&
+      matchOnly(l) &&
       (!term || l.productName.toLowerCase().includes(term) || (l.barcode || "").toLowerCase().includes(term));
     return groups
       .map((g) => ({
@@ -333,7 +345,7 @@ export default function ReportPage({ who }) {
                 aria-label="Search product or barcode"
               />
               <div className="au-seg">
-                {[["all", "All"], ["counted", "Counted"], ["notCounted", "Not counted"], ["toVerify", `To verify (${totals.toVerify})`]].map(([k, l]) => (
+                {[["all", "All"], ["counted", "Counted"], ["notCounted", "Not counted"], ["toVerify", `To verify (${totals.toVerify})`], ["remarks", `With remarks (${totals.withRemarks})`], ["sentBack", `Sent back (${totals.sentBack})`]].map(([k, l]) => (
                   <button key={k} className={only === k ? "on" : ""} onClick={() => setOnly(k)}>{l}</button>
                 ))}
               </div>
@@ -342,11 +354,11 @@ export default function ReportPage({ who }) {
               {layout !== "card" && <button className="au-btn au-btn-ghost au-btn-sm" onClick={() => setExpand((e) => ({ open: false, n: e.n + 1 }))}>Collapse all</button>}
             </div>
 
-            {shown === 0 && <p className="au-muted">{only === "toVerify" && !term ? "Nothing waiting for verification." : term || only !== "all" ? "No product matches." : "No products."}</p>}
+            {shown === 0 && <p className="au-muted">{only === "toVerify" && !term ? "Nothing waiting for verification." : only === "remarks" && !term ? "No product has remarks." : only === "sentBack" && !term ? "No product is sent back." : term || only !== "all" ? "No product matches." : "No products."}</p>}
             {layout === "card"
               ? <ReportCards groups={view} perm={perm} review={review} editNote={editNote} doneTick={doneTick} focus={focus} />
               : view.map((g) => (
-                <CategoryGroup key={`${g.categoryName}-${expand.n}`} g={g} open={expand.open || !!term || only === "toVerify"} subOpen={expand.n === 0 || expand.open || !!term} perm={perm} review={review} editNote={editNote} focus={focus} />
+                <CategoryGroup key={`${g.categoryName}-${expand.n}`} g={g} open={expand.open || !!term || only === "toVerify" || only === "remarks" || only === "sentBack"} subOpen={expand.n === 0 || expand.open || !!term} perm={perm} review={review} editNote={editNote} focus={focus} />
               ))}
           </Card>
 
