@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { storeSession } from "./StoreLogin";
 import GodownSection from "./GodownSection";
 import DispatchSection from "./DispatchSection";
 import RackSection from "./RackSection";
 import "./storePanel.css";
+
+// Reached only through this panel: these pages have no routes of their own in App.jsx.
+const Offers = lazy(() => import("../Offers/Offers"));
+const Accounts = lazy(() => import("../accounts"));
+const CategorySalesDashboard = lazy(() => import("../CategorySalesDashBoard/CategorySalesDashBoard"));
+const ProductStockReport = lazy(() => import("../ProductStockReport"));
 
 // Page shown after a successful store login (route: /store).
 // Wrap it in <RequireStoreUser> in App.jsx so only logged-in users can open it.
@@ -13,12 +19,20 @@ import "./storePanel.css";
 //   1. Check godown        stock in the godown linked to this store (see GodownSection.jsx)
 //   2. Dispatch            goods leaving / entering the godown, and creating a new dispatch (see DispatchSection.jsx)
 //   3. Assign rack         put received goods on racks in the store (see RackSection.jsx)
+//   4-7. Offers, Accounts, Sales, Stock report   existing pages, opened only from here
 
 const SECTIONS = [
   { key: "godown", label: "Check godown" },
   { key: "dispatch", label: "Dispatch" },
   { key: "rack", label: "Assign rack" },
+  { key: "offers", label: "Offers" },
+  { key: "accounts", label: "Accounts" },
+  { key: "sales", label: "Sales" },
+  { key: "stock", label: "Stock report" },
 ];
+
+// Full-page tools need more room than the 720px store sections.
+const WIDE_TABS = new Set(["offers", "accounts", "sales", "stock"]);
 
 const fmtDateTime = (d) =>
   d
@@ -59,7 +73,7 @@ export default function StorePanel() {
         </button>
       </header>
 
-      <main className="sp-main">
+      <main className={`sp-main${WIDE_TABS.has(tab) ? " sp-main-wide" : ""}`}>
         {/* ---- Original part of the panel (unchanged) ---- */}
         <h1 className="sp-title">Welcome, {s.userName}</h1>
 
@@ -111,6 +125,12 @@ export default function StorePanel() {
           {tab === "godown" && <GodownSection session={s} />}
           {tab === "dispatch" && <DispatchSection session={s} />}
           {tab === "rack" && <RackSection session={s} />}
+          <Suspense fallback={<p className="sp-foot" aria-busy="true">Loading…</p>}>
+            {tab === "offers" && <Offers />}
+            {tab === "accounts" && <Accounts />}
+            {tab === "sales" && <CategorySalesDashboard />}
+            {tab === "stock" && <ProductStockReport />}
+          </Suspense>
         </div>
       </main>
     </div>

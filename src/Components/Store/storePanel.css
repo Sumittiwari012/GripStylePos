@@ -79,6 +79,10 @@
   padding: 28px 16px 40px;
 }
 
+.sp-main-wide {
+  max-width: 1280px;
+}
+
 .sp-title {
   margin: 0 0 18px;
   font-size: 1.5rem;
