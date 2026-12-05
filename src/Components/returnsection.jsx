@@ -111,6 +111,14 @@ function ReturnSection() {
   // list (below) to refetch and pick up the new record.
   const [returnsListVersion, setReturnsListVersion] = useState(0);
 
+  // ── Cancel-return state ──
+  const [sendingCancelFor, setSendingCancelFor] = useState(null); // return # whose OTP is being requested
+  const [cancelTarget, setCancelTarget] = useState(null);         // return # the OTP modal is open for
+  const [cancelOtpInput, setCancelOtpInput] = useState('');
+  const [cancelOtpError, setCancelOtpError] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelNotice, setCancelNotice] = useState(null);         // { type: 'success' | 'error', text }
+
   const counterId = localStorage.getItem('counterId');
 
   // Keyed by ProductId. Value = { checked, returnQty, maxQty, ...item }
@@ -158,7 +166,8 @@ function ReturnSection() {
   // Quantity already returned per product, summed across every past return
   // filed against this invoice - so a fully (or partially) returned item can't
   // be returned again beyond what's actually left.
-  const returnedQtyByProduct = (transaction?.returns ?? []).reduce((acc, ret) => {
+  // Cancelled returns are ignored, so their items become returnable again.
+  const returnedQtyByProduct = (transaction?.returns ?? []).filter((ret) => !ret.isCancelled).reduce((acc, ret) => {
     (ret.items ?? []).forEach((ri) => {
       acc[ri.productId] = (acc[ri.productId] ?? 0) + ri.quantity;
     });
@@ -419,6 +428,109 @@ function ReturnSection() {
     }
   };
 
+  // ── Cancel a whole return (OTP based) ──
+  // Cancelling applies to the entire return invoice: every item on it is reversed
+  // (stock taken back out, wallet debited by the return total). Individual items
+  // cannot be cancelled on their own.
+  const reloadTransaction = async (invoiceNumber) => {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/GetTransactionDetails?invoiceNumber=${encodeURIComponent(invoiceNumber)}`
+      );
+      if (response.ok) {
+        setTransaction(await response.json());
+        setSelectedItems({}); // returnable quantities have changed
+      }
+    } catch (err) {
+      console.error('Failed to refresh transaction after cancel:', err);
+    }
+  };
+
+  // Step 1: ask the backend to send an OTP, then open the modal.
+  const handleStartCancelReturn = async (returnInvoiceNumber) => {
+    const ok = window.confirm(
+      `Cancel return ${returnInvoiceNumber}?\n\nThis cancels ALL items in this return, takes them back out of stock and deducts the refund from the customer's wallet.`
+    );
+    if (!ok) return;
+
+    setCancelNotice(null);
+    setCancelOtpError('');
+    setCancelOtpInput('');
+    setSendingCancelFor(returnInvoiceNumber);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/sendCancelReturnOtp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ returnInvoiceNumber })
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.message || `Request failed with status ${response.status}`);
+      }
+
+      setCancelTarget(returnInvoiceNumber);
+    } catch (err) {
+      console.error('Cancel-return OTP request failed:', err);
+      setCancelNotice({ type: 'error', text: err.message || 'Could not send OTP. Please try again.' });
+    } finally {
+      setSendingCancelFor(null);
+    }
+  };
+
+  // Step 2: verify the OTP and cancel the return.
+  const handleConfirmCancelReturn = async () => {
+    const otpValue = cancelOtpInput.trim();
+    if (!otpValue) {
+      setCancelOtpError('Please enter the OTP.');
+      return;
+    }
+
+    setIsCancelling(true);
+    setCancelOtpError('');
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/cancelReturn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ returnInvoiceNumber: cancelTarget, otpVal: Number(otpValue) })
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        // Keep the modal open so a mistyped OTP can be corrected.
+        setCancelOtpError(result?.message || 'Could not cancel this return.');
+        return;
+      }
+
+      const cancelled = cancelTarget;
+      setCancelTarget(null);
+      setCancelOtpInput('');
+      setCancelNotice({
+        type: 'success',
+        text:
+          `Return ${cancelled} cancelled.` +
+          (result.updatedCustomerBalance != null
+            ? ` Wallet balance is now ₹${Number(result.updatedCustomerBalance).toFixed(2)}.`
+            : '')
+      });
+      setReturnsListVersion((v) => v + 1);
+      if (transaction) await reloadTransaction(transaction.invoiceNumber);
+    } catch (err) {
+      console.error('Cancel return failed:', err);
+      setCancelOtpError('Could not reach the server. Please try again.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const handleCloseCancelOtp = () => {
+    setCancelTarget(null);
+    setCancelOtpInput('');
+    setCancelOtpError('');
+  };
+
   // ── View a past return: fetch its full detail and open it in ReturnBill ──
   // Mirrors PurchaseMasterList's handlePrint for original invoices.
   const handleViewReturn = async (returnInvoiceNumber) => {
@@ -480,6 +592,12 @@ function ReturnSection() {
       render: (row) => `₹${Number(row.totalAmount).toFixed(2)}`
     },
     {
+      key: 'isCancelled',
+      label: 'Status',
+      render: (row) =>
+        row.isCancelled ? <span style={styles.cancelledTag}>Cancelled</span> : 'Active'
+    },
+    {
       key: 'createdDate',
       label: 'Date',
       render: (row) => row.createdDate ? new Date(row.createdDate).toLocaleString() : ''
@@ -495,6 +613,20 @@ function ReturnSection() {
           View
         </button>
       )
+    },
+    {
+      key: 'cancel',
+      label: '',
+      render: (row) =>
+        row.isCancelled ? null : (
+          <button
+            onClick={() => handleStartCancelReturn(row.returnInvoiceNumber)}
+            disabled={sendingCancelFor === row.returnInvoiceNumber}
+            style={styles.cancelReturnButton}
+          >
+            {sendingCancelFor === row.returnInvoiceNumber ? 'Sending OTP...' : 'Cancel return'}
+          </button>
+        )
     }
   ];
 
@@ -530,6 +662,12 @@ function ReturnSection() {
       </form>
 
       {fetchError && <p style={styles.errorText}>{fetchError}</p>}
+
+      {cancelNotice && (
+        <p style={cancelNotice.type === 'success' ? styles.successText : styles.errorText}>
+          {cancelNotice.text}
+        </p>
+      )}
 
       {completedReturn && (
         <ReturnBill returnData={completedReturn} onClose={() => setCompletedReturn(null)} />
@@ -618,6 +756,7 @@ function ReturnSection() {
                       </div>
                       <p style={styles.pastReturnTotal}>
                         Refunded: ₹{Number(ret.totalAmount).toFixed(2)}
+                        {ret.isCancelled && <span style={styles.cancelledTag}> · Cancelled</span>}
                       </p>
                       <ul style={styles.pastReturnItemsList}>
                         {(ret.items ?? []).map((ri) => (
@@ -628,6 +767,16 @@ function ReturnSection() {
                           </li>
                         ))}
                       </ul>
+                      {!ret.isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartCancelReturn(ret.returnInvoiceNumber)}
+                          disabled={sendingCancelFor === ret.returnInvoiceNumber}
+                          style={{ ...styles.cancelReturnButton, marginTop: '8px' }}
+                        >
+                          {sendingCancelFor === ret.returnInvoiceNumber ? 'Sending OTP...' : 'Cancel return'}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -700,6 +849,48 @@ function ReturnSection() {
         // No transaction loaded → list sits right under the search bar
         <div style={styles.returnsListSection}>
           {returnsList}
+        </div>
+      )}
+
+      {/* ── Cancel-return OTP modal ── */}
+      {cancelTarget && (
+        <div style={styles.otpOverlay}>
+          <div style={styles.otpBox}>
+            <h3 style={styles.otpTitle}>Cancel return</h3>
+            <p style={styles.otpSubtext}>
+              An OTP has been sent to the customer's phone to confirm cancelling return {cancelTarget}.
+              All items in this return will be cancelled.
+            </p>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              value={cancelOtpInput}
+              onChange={(e) => setCancelOtpInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="4-digit OTP"
+              autoFocus
+              style={styles.otpInput}
+            />
+            {cancelOtpError && <p style={styles.errorText}>{cancelOtpError}</p>}
+            <div style={styles.otpButtonRow}>
+              <button
+                type="button"
+                onClick={handleCloseCancelOtp}
+                style={styles.otpCancelButton}
+                disabled={isCancelling}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancelReturn}
+                style={{ ...styles.otpCancelReturnButton, opacity: isCancelling ? 0.7 : 1 }}
+                disabled={isCancelling}
+              >
+                {isCancelling ? 'Cancelling...' : 'Cancel return'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1020,6 +1211,32 @@ const styles = {
     cursor: 'pointer',
     fontWeight: 'bold',
     fontSize: '1rem'
+  },
+  successText: {
+    color: '#2C6B4B'
+  },
+  cancelledTag: {
+    color: '#dc3545',
+    fontWeight: 'bold'
+  },
+  cancelReturnButton: {
+    padding: '4px 8px',
+    fontSize: '11px',
+    border: 'none',
+    borderRadius: '4px',
+    backgroundColor: '#dc3545',
+    color: 'white',
+    cursor: 'pointer'
+  },
+  otpCancelReturnButton: {
+    flex: 1,
+    padding: '10px',
+    borderRadius: '6px',
+    border: 'none',
+    backgroundColor: '#dc3545',
+    color: '#fff',
+    cursor: 'pointer',
+    fontWeight: 'bold'
   },
   otpOverlay: {
     position: 'fixed',
