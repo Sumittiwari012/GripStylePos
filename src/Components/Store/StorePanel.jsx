@@ -34,6 +34,11 @@ const SECTIONS = [
 // Full-page tools need more room than the 720px store sections.
 const WIDE_TABS = new Set(["offers", "accounts", "sales", "stock"]);
 
+// Accounts team: users whose user type (MUserType.UserTypeName) contains "account" (e.g. "Accounts", "Accountant").
+// They log in through the normal store login but only get the Accounts section.
+const isAccountsUser = (s) => /account/i.test(s?.userTypeName || "");
+const ACCOUNTS_ONLY = SECTIONS.filter((x) => x.key === "accounts");
+
 const fmtDateTime = (d) =>
   d
     ? new Date(d).toLocaleString(undefined, {
@@ -48,7 +53,9 @@ const fmtDateTime = (d) =>
 export default function StorePanel() {
   const nav = useNavigate();
   const s = storeSession.get();
-  const [tab, setTab] = useState("godown");
+  const accountsOnly = isAccountsUser(s);
+  const sections = accountsOnly ? ACCOUNTS_ONLY : SECTIONS;
+  const [tab, setTab] = useState(accountsOnly ? "accounts" : "godown");
 
   const logout = () => {
     storeSession.clear();
@@ -57,6 +64,9 @@ export default function StorePanel() {
 
   // Guard for direct use without RequireStoreUser
   if (!s?.userId) return <Navigate to="/store-login" replace />;
+
+  // never show a section this user type may not open
+  const activeTab = sections.some((x) => x.key === tab) ? tab : sections[0].key;
 
   return (
     <div className="sp-page">
@@ -73,7 +83,7 @@ export default function StorePanel() {
         </button>
       </header>
 
-      <main className={`sp-main${WIDE_TABS.has(tab) ? " sp-main-wide" : ""}`}>
+      <main className={`sp-main${WIDE_TABS.has(activeTab) ? " sp-main-wide" : ""}`}>
         {/* ---- Original part of the panel (unchanged) ---- */}
         <h1 className="sp-title">Welcome, {s.userName}</h1>
 
@@ -104,16 +114,17 @@ export default function StorePanel() {
         </section>
 
         {/* ---- Store sections: one box per option, wraps onto new rows (no sideways scrolling) ---- */}
+        {sections.length > 1 && (
         <nav className="sp-tiles" role="tablist" aria-label="Store sections">
-          {SECTIONS.map((x) => (
+          {sections.map((x) => (
             <button
               key={x.key}
               type="button"
               role="tab"
               id={`sp-tab-${x.key}`}
-              aria-selected={tab === x.key}
+              aria-selected={activeTab === x.key}
               aria-controls={`sp-panel-${x.key}`}
-              className={`sp-tile${tab === x.key ? " on" : ""}`}
+              className={`sp-tile${activeTab === x.key ? " on" : ""}`}
               onClick={() => setTab(x.key)}
             >
               <span className="sp-tile-title">{x.label}</span>
@@ -121,16 +132,17 @@ export default function StorePanel() {
             </button>
           ))}
         </nav>
+        )}
 
-        <div role="tabpanel" id={`sp-panel-${tab}`} aria-labelledby={`sp-tab-${tab}`}>
-          {tab === "godown" && <GodownSection session={s} />}
-          {tab === "dispatch" && <DispatchSection session={s} />}
-          {tab === "rack" && <RackSection session={s} />}
+        <div role="tabpanel" id={`sp-panel-${activeTab}`} aria-labelledby={`sp-tab-${activeTab}`}>
+          {activeTab === "godown" && <GodownSection session={s} />}
+          {activeTab === "dispatch" && <DispatchSection session={s} />}
+          {activeTab === "rack" && <RackSection session={s} />}
           <Suspense fallback={<p className="sp-foot" aria-busy="true">Loading…</p>}>
-            {tab === "offers" && <Offers />}
-            {tab === "accounts" && <Accounts />}
-            {tab === "sales" && <CategorySalesDashboard />}
-            {tab === "stock" && <ProductStockReport />}
+            {activeTab === "offers" && <Offers />}
+            {activeTab === "accounts" && <Accounts />}
+            {activeTab === "sales" && <CategorySalesDashboard />}
+            {activeTab === "stock" && <ProductStockReport />}
           </Suspense>
         </div>
       </main>
