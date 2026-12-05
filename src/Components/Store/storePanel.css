@@ -128,40 +128,58 @@
   line-height: 1.5;
 }
 
-/* ── section tabs ── */
-.sp-tabs {
-  display: flex;
-  gap: 4px;
+/* ── section boxes: a wrapping grid, never a sideways scroll ── */
+.sp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
   margin-bottom: 18px;
-  border-bottom: 1px solid var(--sp-line);
-  overflow-x: auto;
 }
 
-.sp-tabs button {
-  flex: none;
-  padding: 10px 16px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: var(--sp-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.sp-tabs button:hover {
+.sp-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--sp-line);
+  border-radius: 12px;
+  background: var(--sp-surface);
   color: var(--sp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 
-.sp-tabs button.on {
-  color: var(--sp-accent);
-  border-bottom-color: var(--sp-accent);
+.sp-tile:hover {
+  border-color: var(--sp-accent);
 }
 
-.sp-tabs button:focus-visible,
+.sp-tile.on {
+  border-color: var(--sp-accent);
+  background: #f1f8f7;
+  box-shadow: 0 0 0 1px var(--sp-accent);
+}
+
+.sp-tile:focus-visible,
 .sp-subtabs button:focus-visible {
   outline: 3px solid rgba(11, 110, 110, 0.35);
-  outline-offset: -3px;
+  outline-offset: 2px;
+}
+
+.sp-tile-title {
+  font-weight: 700;
+}
+
+.sp-tile.on .sp-tile-title {
+  color: var(--sp-accent);
+}
+
+.sp-tile-desc {
+  color: var(--sp-muted);
+  font-size: 0.82rem;
+  line-height: 1.3;
 }
 
 .sp-subtabs {

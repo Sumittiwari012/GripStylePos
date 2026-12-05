@@ -22,13 +22,13 @@ const ProductStockReport = lazy(() => import("../ProductStockReport"));
 //   4-7. Offers, Accounts, Sales, Stock report   existing pages, opened only from here
 
 const SECTIONS = [
-  { key: "godown", label: "Check godown" },
-  { key: "dispatch", label: "Dispatch" },
-  { key: "rack", label: "Assign rack" },
-  { key: "offers", label: "Offers" },
-  { key: "accounts", label: "Accounts" },
-  { key: "sales", label: "Sales" },
-  { key: "stock", label: "Stock report" },
+  { key: "godown", label: "Check godown", desc: "Stock in your godown" },
+  { key: "dispatch", label: "Dispatch", desc: "Send and receive goods" },
+  { key: "rack", label: "Assign rack", desc: "Put goods on racks" },
+  { key: "offers", label: "Offers", desc: "Create and manage offers" },
+  { key: "accounts", label: "Accounts", desc: "Payments and accounts" },
+  { key: "sales", label: "Sales", desc: "Sales dashboard" },
+  { key: "stock", label: "Stock report", desc: "Product stock report" },
 ];
 
 // Full-page tools need more room than the 720px store sections.
@@ -103,8 +103,8 @@ export default function StorePanel() {
           </dl>
         </section>
 
-        {/* ---- New: store sections, below the original part ---- */}
-        <nav className="sp-tabs" role="tablist" aria-label="Store sections">
+        {/* ---- Store sections: one box per option, wraps onto new rows (no sideways scrolling) ---- */}
+        <nav className="sp-tiles" role="tablist" aria-label="Store sections">
           {SECTIONS.map((x) => (
             <button
               key={x.key}
@@ -113,10 +113,11 @@ export default function StorePanel() {
               id={`sp-tab-${x.key}`}
               aria-selected={tab === x.key}
               aria-controls={`sp-panel-${x.key}`}
-              className={tab === x.key ? "on" : ""}
+              className={`sp-tile${tab === x.key ? " on" : ""}`}
               onClick={() => setTab(x.key)}
             >
-              {x.label}
+              <span className="sp-tile-title">{x.label}</span>
+              <span className="sp-tile-desc">{x.desc}</span>
             </button>
           ))}
         </nav>
