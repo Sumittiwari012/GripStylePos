@@ -21,6 +21,9 @@ function Payment({
   const [amountInput, setAmountInput] = useState('');
   const [error, setError] = useState('');
 
+  // ── Change calculator (display only, does not affect the payments) ──
+  const [receivedInput, setReceivedInput] = useState('');
+
   // ── OTP flow state ──
   const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [pendingWalletAmount, setPendingWalletAmount] = useState(null);
@@ -38,6 +41,15 @@ function Payment({
     .reduce((sum, p) => sum + p.amount, 0);
   const walletRemaining = Math.max(walletBalance - walletUsed, 0);
 
+  // ── Change calculation ──
+  // The amount being settled is whatever is typed in the Amount box, or the full
+  // remaining balance if the box is empty. Change = cash received - that amount.
+  const received = Number(receivedInput);
+  const hasReceived = receivedInput.trim() !== '' && received > 0;
+  const amountToSettle = Number(amountInput) > 0 ? Number(amountInput) : remaining;
+  const changeDue = received - amountToSettle;
+  const isShort = hasReceived && changeDue < -0.001;
+
   const getCounterId = () => {
     // Adjust the key/source here to match however you store the logged-in counter.
     const raw = localStorage.getItem('counterId');
@@ -48,6 +60,7 @@ function Payment({
   const handleSelectMethod = (m) => {
     setMethod(m);
     setError('');
+    setReceivedInput('');
 
     if (m === 'WALLET') {
       // Default to using the full available wallet balance, capped at what's still owed.
@@ -64,6 +77,7 @@ function Payment({
     setPayments(newPayments);
     onUpdatePayments(newPayments); // persist to parent's in-memory store, keyed by invoice
     setAmountInput('');
+    setReceivedInput('');
   };
 
   const validateAmount = (amt) => {
@@ -278,6 +292,42 @@ function Payment({
               </button>
             </div>
 
+            {/* ── Change calculator (cash only) ── */}
+            {method === 'Cash' && (
+              <div style={styles.changeBox}>
+                <label style={styles.changeLabel} htmlFor="cash-received">
+                  Cash received from customer
+                </label>
+                <input
+                  id="cash-received"
+                  type="number"
+                  placeholder="e.g. 1000"
+                  value={receivedInput}
+                  onChange={(e) => setReceivedInput(e.target.value)}
+                  style={styles.amountInput}
+                />
+                {hasReceived && (
+                  <div style={styles.changeResult}>
+                    {isShort ? (
+                      <>
+                        <span>Still short by:</span>
+                        <strong style={{ color: '#dc3545' }}>
+                          ₹{Math.abs(changeDue).toFixed(2)}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        <span>Change to return:</span>
+                        <strong style={{ color: '#28a745', fontSize: '1.15rem' }}>
+                          ₹{Math.max(changeDue, 0).toFixed(2)}
+                        </strong>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {error && <p style={styles.errorText}>{error}</p>}
           </div>
         )}
@@ -397,6 +447,15 @@ const styles = {
   inputRow: { display: 'flex', gap: '8px' },
   amountInput: {
     flex: 1, padding: '10px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '1rem',
+  },
+  changeBox: {
+    display: 'flex', flexDirection: 'column', gap: '6px',
+    padding: '10px', backgroundColor: '#f1f8ff', border: '1px solid #cfe2ff', borderRadius: '6px',
+  },
+  changeLabel: { fontSize: '0.8rem', color: '#555', fontWeight: 600 },
+  changeResult: {
+    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+    fontSize: '0.95rem', color: '#333', paddingTop: '4px',
   },
   fullButton: {
     padding: '10px 12px', backgroundColor: '#eee', border: '1px solid #ccc',
