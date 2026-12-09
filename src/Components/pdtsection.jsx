@@ -152,44 +152,44 @@ function Pdtsection() {
   const [cart, setCart] = useState([]);
 
   const handleAddToCart = (product) => {
-  // Don't add products with zero stock (the card shows product.quantity)
-  const stock = Number(product.quantity);
-  if (product.quantity != null && !Number.isNaN(stock) && stock <= 0) {
-    alert(`"${product.productName}" is out of stock.`);
-    return;
-  }
-
-  const salePrice = Number(product.retailSalePrice) || 0;
-  const cgst = Number(product.CGST ?? product.cgst) || 0;
-  const sgst = Number(product.SGST ?? product.sgst) || 0;
-  const hsn = product.HSNCode ?? product.hsnCode ?? product.hsn ?? '-';
-  const subCategoryId = product.subCategoryId ?? product.SubCategoryId ?? null;
-
-  setCart((prevCart) => {
-    const existing = prevCart.find((item) => item.id === product.id);
-    if (existing) {
-      return prevCart.map((item) =>
-        item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-      );
+    // Don't add products with zero stock (the card shows product.quantity)
+    const stock = Number(product.quantity);
+    if (product.quantity != null && !Number.isNaN(stock) && stock <= 0) {
+      alert(`"${product.productName}" is out of stock.`);
+      return;
     }
-    return [
-      ...prevCart,
-      {
-        id: product.id,
-        name: product.productName,
-        price: salePrice,
-        originalPrice: salePrice,   // baseline the offer engine prices from
-        mrp: Number(product.mrp) || 0,
-        cgst,
-        sgst,
-        hsn,
-        subCategoryId,              // needed to match offers
-        barcode: product.barcode,
-        quantity: 1
+
+    const salePrice = Number(product.retailSalePrice) || 0;
+    const cgst = Number(product.CGST ?? product.cgst) || 0;
+    const sgst = Number(product.SGST ?? product.sgst) || 0;
+    const hsn = product.HSNCode ?? product.hsnCode ?? product.hsn ?? '-';
+    const subCategoryId = product.subCategoryId ?? product.SubCategoryId ?? null;
+
+    setCart((prevCart) => {
+      const existing = prevCart.find((item) => item.id === product.id);
+      if (existing) {
+        return prevCart.map((item) =>
+          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
       }
-    ];
-  });
-};
+      return [
+        ...prevCart,
+        {
+          id: product.id,
+          name: product.productName,
+          price: salePrice,
+          originalPrice: salePrice,   // baseline the offer engine prices from
+          mrp: Number(product.mrp) || 0,
+          cgst,
+          sgst,
+          hsn,
+          subCategoryId,              // needed to match offers
+          barcode: product.barcode,
+          quantity: 1
+        }
+      ];
+    });
+  };
   const [passwordInput, setPasswordInput] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const FREEZE_PASSWORD = '1234';
@@ -295,17 +295,19 @@ function Pdtsection() {
     }, 5000);
     return () => clearTimeout(timer);
   }, [settlementPending]);
+
   useEffect(() => {
     const fetchProducts = async () => {
       setLoading(true);
       setFetchError('');
       try {
-        const response = await fetch(`${API_BASE_URL}/getProducts`);
+        const response = await fetch(`${API_BASE_URL}/api/Product/GetAll`);
         if (!response.ok) {
           throw new Error(`Request failed with status ${response.status}`);
         }
         const data = await response.json();
-        setProducts(data);
+        // The API returns { count, products: [...] }
+        setProducts(Array.isArray(data) ? data : data.products ?? []);
       } catch (err) {
         setFetchError('Could not load products. Please try again.');
         console.error('Failed to fetch products:', err);
