@@ -258,19 +258,23 @@ function ReturnSection() {
     setOtpInput('');
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/OtpChecker/RecordOtp`, {
+      // Backend sends the OTP to the customer's WhatsApp (counter id -5 on the server).
+      const response = await fetch(`${API_BASE_URL}/sendTransactionOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          counterId: Number(counterId),
-          invoiceNumber: transaction.invoiceNumber
-        })
+        body: JSON.stringify({ phoneNumber: transaction.customerMobile })
       });
 
-      const result = await response.json();
+      // Some error paths return a plain string body, others JSON { message } — handle both.
+      const rawText = await response.text();
+      let result = {};
+      try { result = JSON.parse(rawText); } catch { result = { message: rawText }; }
 
       if (!response.ok) {
-        throw new Error(result?.message || `Request failed with status ${response.status}`);
+        throw new Error(
+          (typeof result === 'string' ? result : result?.message) ||
+            `Request failed with status ${response.status}`
+        );
       }
 
       setIsOtpModalOpen(true);
@@ -294,20 +298,24 @@ function ReturnSection() {
     setOtpError('');
 
     try {
-      const verifyResponse = await fetch(`${API_BASE_URL}/api/OtpChecker/VerifyOtp`, {
+      const verifyResponse = await fetch(`${API_BASE_URL}/verifyTransactionOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          counterId: Number(counterId),
-          otpVal: Number(otpValue),
-          invoiceNumber: transaction.invoiceNumber
+          phoneNumber: transaction.customerMobile,
+          otpVal: Number(otpValue)
         })
       });
 
-      const verifyResult = await verifyResponse.json();
+      const rawText = await verifyResponse.text();
+      let verifyResult = {};
+      try { verifyResult = JSON.parse(rawText); } catch { verifyResult = { message: rawText }; }
 
       if (!verifyResponse.ok) {
-        setOtpError(verifyResult?.message || 'Invalid OTP. Please try again.');
+        setOtpError(
+          (typeof verifyResult === 'string' ? verifyResult : verifyResult?.message) ||
+            'Invalid OTP. Please try again.'
+        );
         return;
       }
 

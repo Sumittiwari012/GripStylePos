@@ -2,14 +2,28 @@ import React, { useState } from 'react';
 
 const PAYMENT_METHODS = ['Cash', 'Card', 'UPI', 'WALLET'];
 
-// Adjust this if your API is hosted elsewhere / behind a different base path.
-const API_BASE = 'https://gripstyleapi.runasp.net/api/OtpChecker';
+// Adjust this if your API is hosted elsewhere.
+// Wallet OTP now goes through TransactionController's /sendTransactionOtp and
+// /verifyTransactionOtp (OTP counter id -5 on the server).
+const API_BASE = 'https://gripstyleapi.runasp.net';
+
+// Backend error paths return either JSON { message } or a plain string body — handle both.
+const readBody = async (response) => {
+  const raw = await response.text();
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { message: raw };
+  }
+};
+const errorMessage = (data, fallback) =>
+  (typeof data === 'string' ? data : data?.message) || fallback;
 
 function Payment({
   invoiceNumber,
   payableAmount,
   walletBalance = 0,
-  customerPhone, // required for the WalletOtp endpoint
+  customerPhone, // required for the sendTransactionOtp / verifyTransactionOtp endpoints
   existingPayments = [],
   onUpdatePayments,
   onComplete,
@@ -29,8 +43,8 @@ function Payment({
   const [pendingWalletAmount, setPendingWalletAmount] = useState(null);
   const [otpInput, setOtpInput] = useState('');
   const [otpError, setOtpError] = useState('');
-  const [otpSending, setOtpSending] = useState(false); // RecordOtp in flight
-  const [otpVerifying, setOtpVerifying] = useState(false); // VerifyOtp in flight
+  const [otpSending, setOtpSending] = useState(false); // sendTransactionOtp in flight
+  const [otpVerifying, setOtpVerifying] = useState(false); // verifyTransactionOtp in flight
 
   const amountPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(payableAmount - amountPaid, 0);
@@ -49,13 +63,6 @@ function Payment({
   const amountToSettle = Number(amountInput) > 0 ? Number(amountInput) : remaining;
   const changeDue = received - amountToSettle;
   const isShort = hasReceived && changeDue < -0.001;
-
-  const getCounterId = () => {
-    // Adjust the key/source here to match however you store the logged-in counter.
-    const raw = localStorage.getItem('counterId');
-    const id = raw ? parseInt(raw, 10) : NaN;
-    return Number.isNaN(id) ? null : id;
-  };
 
   const handleSelectMethod = (m) => {
     setMethod(m);
@@ -93,13 +100,8 @@ function Payment({
     return '';
   };
 
-  // ── Kicks off WalletOtp, then opens the OTP entry modal ──
+  // ── Sends the transaction OTP to the customer, then opens the OTP entry modal ──
   const startWalletOtpFlow = async (amt) => {
-    const counterId = getCounterId();
-    if (counterId == null) {
-      setError('Could not determine counter ID. Please log in again.');
-      return;
-    }
     if (!customerPhone) {
       setError('No phone number on file for this customer — cannot send wallet OTP.');
       return;
@@ -109,19 +111,16 @@ function Payment({
     setError('');
 
     try {
-      const response = await fetch(`${API_BASE}/WalletOtp`, {
+      const response = await fetch(`${API_BASE}/sendTransactionOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          counterId,
-          phoneNumber: customerPhone,
-        }),
+        body: JSON.stringify({ phoneNumber: customerPhone }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = await readBody(response);
 
       if (!response.ok) {
-        setError(data?.message || 'Failed to send OTP. Please try again.');
+        setError(errorMessage(data, 'Failed to send OTP. Please try again.'));
         return;
       }
 
@@ -152,15 +151,10 @@ function Payment({
   };
 
   const handleVerifyOtp = async () => {
-    const counterId = getCounterId();
     const otpVal = Number(otpInput);
 
     if (!otpVal || otpInput.trim().length === 0) {
       setOtpError('Enter the OTP sent to the customer.');
-      return;
-    }
-    if (counterId == null) {
-      setOtpError('Could not determine counter ID. Please log in again.');
       return;
     }
 
@@ -168,23 +162,16 @@ function Payment({
     setOtpError('');
 
     try {
-      const response = await fetch(`${API_BASE}/VerifyOtp`, {
+      const response = await fetch(`${API_BASE}/verifyTransactionOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          counterId,
-          otpVal,
-          // WalletOtp hardcodes "NEW" as the InvoiceNumber on the record it saves —
-          // VerifyOtp must be sent the same value to find a match. If the backend is
-          // later updated to store the real invoice number instead, swap this back to `invoiceNumber`.
-          invoiceNumber: 'NEW',
-        }),
+        body: JSON.stringify({ phoneNumber: customerPhone, otpVal }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = await readBody(response);
 
       if (!response.ok) {
-        setOtpError(data?.message || 'Invalid OTP. Please try again.');
+        setOtpError(errorMessage(data, 'Invalid OTP. Please try again.'));
         return;
       }
 
