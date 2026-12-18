@@ -129,3 +129,10 @@
 
   .csd-product-summary { flex-direction: column; gap: 0.35rem; }
 }
+.csd-show-all { display: block; margin: 0.75rem 0; cursor: pointer; }
+.csd-product-table th.csd-num,
+.csd-product-table td.csd-num { text-align: right; }
+
+@media (max-width: 640px) {
+  .csd-product-table td.csd-num { text-align: right; }
+}

@@ -1,5 +1,4 @@
 import './CategorySalesDashBoard.css'
-import './CategorySalesDashBoard.css'
 import React, { useEffect, useState } from 'react'
 
 import {
@@ -15,12 +14,14 @@ import {
   Legend,
 } from 'recharts'
 
-const API_URL =
-  'https://gripstyleapi.runasp.net/api/Sales/getInvoiceTrendByCategories'
+const BASE_URL = 'https://gripstyleapi.runasp.net/api/Sales'
 
-// Per-category product breakdown endpoint
-const PRODUCT_API_URL =
-  'https://gripstyleapi.runasp.net/api/Sales/getCategoryPdtSoldAndUnsoldQuantities'
+const API_URL = `${BASE_URL}/getInvoiceTrendByCategories`
+
+// Per-category product breakdown endpoints
+const PRODUCT_API_URL = `${BASE_URL}/getCategoryPdtSoldAndUnsoldQuantities` // gross sold (returns NOT subtracted)
+const RETURNS_API_URL = `${BASE_URL}/getCategoryProductReturns`            // customer returns
+const AVAILABLE_API_URL = `${BASE_URL}/getCategoryProductAvailableQuantities` // available for the date range
 
 const CHART_TYPES = [
   { id: 'line', label: 'Line' },
@@ -45,6 +46,10 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 2,
   }).format(value ?? 0)
 
+// Shows a dash when the value is unknown (e.g. a product with no sale/return in the range)
+const formatMoneyOrDash = (value) =>
+  value == null ? '—' : formatCurrency(value)
+
 const formatCompactCurrency = (value) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -52,6 +57,25 @@ const formatCompactCurrency = (value) =>
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(value ?? 0)
+
+
+/* =========================================================
+   FETCH HELPER
+   ========================================================= */
+
+const getJson = async (url, params, signal) => {
+  const response = await fetch(`${url}?${params.toString()}`, { signal })
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+
+    throw new Error(body?.message || `Request failed (${response.status})`)
+  }
+
+  const data = await response.json()
+
+  return Array.isArray(data) ? data : []
+}
 
 
 /* =========================================================
@@ -172,6 +196,9 @@ function CategorySalesDashboard({ onRangeChange }) {
   const [productStatus, setProductStatus] = useState('idle') // idle | loading | done | error
 
   const [productError, setProductError] = useState('')
+
+  // false: only products with a sale or return in the range; true: every product of the category
+  const [showAllProducts, setShowAllProducts] = useState(false)
 
 
   /* =======================================================
@@ -332,7 +359,10 @@ function CategorySalesDashboard({ onRangeChange }) {
 
   /* =======================================================
      FETCH DATA (products for the selected category)
-     Fires whenever selectedCategory or the date range changes.
+     Calls three APIs in parallel and merges them by product id:
+       1. sold       – gross quantity sold (returns NOT subtracted)
+       2. returns    – customer returns in the range
+       3. available  – available quantity for the range
      ======================================================= */
 
   useEffect(() => {
@@ -353,38 +383,64 @@ function CategorySalesDashboard({ onRangeChange }) {
           EndDate: dateRange.to,
         })
 
-        const response = await fetch(
-          `${PRODUCT_API_URL}?${params.toString()}`,
-          {
-            signal: controller.signal,
-          }
-        )
+        const [soldRows, returnRows, availableRows] = await Promise.all([
+          getJson(PRODUCT_API_URL, params, controller.signal),
+          getJson(RETURNS_API_URL, params, controller.signal),
+          getJson(AVAILABLE_API_URL, params, controller.signal),
+        ])
 
-        if (!response.ok) {
-          const body = await response.json().catch(() => null)
+        const merged = new Map()
 
-          throw new Error(
-            body?.message || `Request failed (${response.status})`
-          )
-        }
+        const ensure = (item) => {
+          const productId = item.productId ?? item.ProductId
 
-        const data = await response.json()
-
-        const formatted = Array.isArray(data)
-          ? data.map((item) => ({
-              productId: item.productId ?? item.ProductId,
+          if (!merged.has(productId)) {
+            merged.set(productId, {
+              productId,
               productName: item.productName ?? item.ProductName,
               barcode: item.barcode ?? item.Barcode,
-              price: Number(item.price ?? item.Price ?? 0),
-              mrp: Number(item.mrp ?? item.MRP ?? 0),
-              quantitySold: Number(
-                item.quantitySold ?? item.QuantitySold ?? 0
-              ),
-              quantityAvailable: Number(
-                item.quantityAvailable ?? item.QuantityAvailable ?? 0
-              ),
-            }))
-          : []
+              price: null,
+              mrp: null,
+              quantitySold: 0,
+              quantityReturned: 0,
+              quantityAvailable: 0,
+            })
+          }
+
+          return merged.get(productId)
+        }
+
+        // 1. Sold (gross)
+        soldRows.forEach((item) => {
+          const row = ensure(item)
+          row.price = Number(item.price ?? item.Price ?? 0)
+          row.mrp = Number(item.mrp ?? item.MRP ?? 0)
+          row.quantitySold = Number(item.quantitySold ?? item.QuantitySold ?? 0)
+        })
+
+        // 2. Returns
+        returnRows.forEach((item) => {
+          const row = ensure(item)
+          if (row.price == null) row.price = Number(item.price ?? item.Price ?? 0)
+          if (row.mrp == null) row.mrp = Number(item.mrp ?? item.MRP ?? 0)
+          row.quantityReturned = Number(
+            item.quantityReturned ?? item.QuantityReturned ?? 0
+          )
+        })
+
+        // 3. Available for the date range (covers every product of the category)
+        availableRows.forEach((item) => {
+          const row = ensure(item)
+          row.quantityAvailable = Number(
+            item.quantityAvailable ?? item.QuantityAvailable ?? 0
+          )
+        })
+
+        const formatted = [...merged.values()].sort(
+          (a, b) =>
+            b.quantitySold - a.quantitySold ||
+            (a.productName ?? '').localeCompare(b.productName ?? '')
+        )
 
         setProductData(formatted)
         setProductStatus('done')
@@ -473,14 +529,22 @@ function CategorySalesDashboard({ onRangeChange }) {
     (_, index) => index * tickInterval
   )
 
+  /* Rows shown in the product table */
+  const visibleProducts = showAllProducts
+    ? productData
+    : productData.filter(
+        (item) => item.quantitySold > 0 || item.quantityReturned > 0
+      )
+
   /* Totals for the clicked category's product table */
-  const productTotals = productData.reduce(
+  const productTotals = visibleProducts.reduce(
     (t, item) => ({
       quantitySold: t.quantitySold + item.quantitySold,
+      quantityReturned: t.quantityReturned + item.quantityReturned,
       quantityAvailable: t.quantityAvailable + item.quantityAvailable,
-      bill: t.bill + item.mrp * item.quantitySold,
+      bill: t.bill + (item.mrp ?? 0) * item.quantitySold,
     }),
-    { quantitySold: 0, quantityAvailable: 0, bill: 0 }
+    { quantitySold: 0, quantityReturned: 0, quantityAvailable: 0, bill: 0 }
   )
 
 
@@ -850,47 +914,73 @@ function CategorySalesDashboard({ onRangeChange }) {
             </p>
           )}
 
-          {productStatus === 'done' && productData.length === 0 && (
+          {productStatus === 'done' && (
+            <label className="csd-show-all">
+              <input
+                type="checkbox"
+                checked={showAllProducts}
+                onChange={(event) => setShowAllProducts(event.target.checked)}
+              />
+              {' '}Include products with no sales or returns in this range
+            </label>
+          )}
+
+          {productStatus === 'done' && visibleProducts.length === 0 && (
             <p className="csd-hint">
-              No products sold in this category for that range.
+              No products sold or returned in this category for that range.
             </p>
           )}
 
-          {productStatus === 'done' && productData.length > 0 && (
+          {productStatus === 'done' && visibleProducts.length > 0 && (
             <>
+              <p className="csd-hint">
+                Qty Sold is gross (returns are not subtracted). Qty Available
+                is calculated for the selected date range.
+              </p>
+
               {/* On phones the CSS turns each row into a stacked card
                   (labels come from the data-label attributes). */}
               <div className="csd-product-table-wrap">
                 <table className="csd-product-table">
                   <thead>
                     <tr>
+                      <th>#</th>
                       <th>Product</th>
                       <th>Barcode</th>
-                      <th>Price</th>
-                      <th>MRP</th>
-                      <th>Qty Sold</th>
-                      <th>Qty Available</th>
-                      <th>Bill (MRP × Qty)</th>
+                      <th className="csd-num">Price</th>
+                      <th className="csd-num">MRP</th>
+                      <th className="csd-num">Qty Sold</th>
+                      <th className="csd-num">Qty Returned</th>
+                      <th className="csd-num">Qty Available</th>
+                      <th className="csd-num">Bill (MRP × Sold)</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {productData.map((item) => (
+                    {visibleProducts.map((item, index) => (
                       <tr
                         key={item.productId}
                         data-low-stock={item.quantityAvailable <= 5}
                       >
+                        <td data-label="#">{index + 1}</td>
                         <td data-label="Product">{item.productName}</td>
                         <td data-label="Barcode">{item.barcode}</td>
-                        <td data-label="Price">{formatCurrency(item.price)}</td>
-                        <td data-label="MRP">{formatCurrency(item.mrp)}</td>
-                        <td data-label="Qty Sold">
+                        <td data-label="Price" className="csd-num">
+                          {formatMoneyOrDash(item.price)}
+                        </td>
+                        <td data-label="MRP" className="csd-num">
+                          {formatMoneyOrDash(item.mrp)}
+                        </td>
+                        <td data-label="Qty Sold" className="csd-num">
                           {formatCount(item.quantitySold)}
                         </td>
-                        <td data-label="Qty Available">
+                        <td data-label="Qty Returned" className="csd-num">
+                          {formatCount(item.quantityReturned)}
+                        </td>
+                        <td data-label="Qty Available" className="csd-num">
                           {formatCount(item.quantityAvailable)}
                         </td>
-                        <td data-label="Bill (MRP × Qty)">
-                          {formatCurrency(item.mrp * item.quantitySold)}
+                        <td data-label="Bill (MRP × Sold)" className="csd-num">
+                          {formatCurrency((item.mrp ?? 0) * item.quantitySold)}
                         </td>
                       </tr>
                     ))}
@@ -902,10 +992,19 @@ function CategorySalesDashboard({ onRangeChange }) {
                         borderTop: '2px solid #d1d5db',
                       }}
                     >
-                      <td colSpan={4}>Total</td>
-                      <td>{formatCount(productTotals.quantitySold)}</td>
-                      <td>{formatCount(productTotals.quantityAvailable)}</td>
-                      <td>{formatCurrency(productTotals.bill)}</td>
+                      <td colSpan={5}>Total</td>
+                      <td className="csd-num">
+                        {formatCount(productTotals.quantitySold)}
+                      </td>
+                      <td className="csd-num">
+                        {formatCount(productTotals.quantityReturned)}
+                      </td>
+                      <td className="csd-num">
+                        {formatCount(productTotals.quantityAvailable)}
+                      </td>
+                      <td className="csd-num">
+                        {formatCurrency(productTotals.bill)}
+                      </td>
                     </tr>
                   </tfoot>
                 </table>
@@ -917,7 +1016,11 @@ function CategorySalesDashboard({ onRangeChange }) {
                   <strong>{formatCount(productTotals.quantitySold)}</strong>
                 </div>
                 <div>
-                  Total bill (MRP × qty):{' '}
+                  Total returned:{' '}
+                  <strong>{formatCount(productTotals.quantityReturned)}</strong>
+                </div>
+                <div>
+                  Total bill (MRP × sold):{' '}
                   <strong>{formatCurrency(productTotals.bill)}</strong>
                 </div>
               </div>
