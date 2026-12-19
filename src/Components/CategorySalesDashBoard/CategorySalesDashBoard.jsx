@@ -19,9 +19,11 @@ const BASE_URL = 'https://gripstyleapi.runasp.net/api/Sales'
 const API_URL = `${BASE_URL}/getInvoiceTrendByCategories`
 
 // Per-category product breakdown endpoints
-const PRODUCT_API_URL = `${BASE_URL}/getCategoryPdtSoldAndUnsoldQuantities` // gross sold (returns NOT subtracted)
-const RETURNS_API_URL = `${BASE_URL}/getCategoryProductReturns`            // customer returns
-const AVAILABLE_API_URL = `${BASE_URL}/getCategoryProductAvailableQuantities` // available for the date range
+const PRODUCT_API_URL = `${BASE_URL}/getCategoryPdtSoldAndUnsoldQuantities` // gross sold (returns NOT subtracted) + current stock
+const RETURNS_API_URL = `${BASE_URL}/getCategoryProductReturns`            // customer returns (+ current stock)
+
+// Day-wise running stock, used for the graph
+const DAYWISE_API_URL = `${BASE_URL}/getDayWiseAvailableQuantity`
 
 const CHART_TYPES = [
   { id: 'line', label: 'Line' },
@@ -46,7 +48,7 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 2,
   }).format(value ?? 0)
 
-// Shows a dash when the value is unknown (e.g. a product with no sale/return in the range)
+// Shows a dash when the value is unknown (e.g. a product that was only returned, never sold)
 const formatMoneyOrDash = (value) =>
   value == null ? '—' : formatCurrency(value)
 
@@ -57,6 +59,13 @@ const formatCompactCurrency = (value) =>
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(value ?? 0)
+
+// '2026-12-18' -> '18 Dec'
+const formatDay = (isoDate) =>
+  new Date(`${isoDate}T00:00:00`).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  })
 
 
 /* =========================================================
@@ -167,6 +176,39 @@ const ClickableDot = (props) => {
 
 
 /* =========================================================
+   TOOLTIP FOR THE DAY-WISE AVAILABLE QUANTITY GRAPH
+   ========================================================= */
+
+const DayTooltip = ({ active, payload }) => {
+  if (!active || !payload?.length) return null
+
+  const d = payload[0].payload
+
+  return (
+    <div
+      style={{
+        background: '#fff',
+        border: '1px solid #e5e7eb',
+        borderRadius: 8,
+        padding: '8px 12px',
+        fontSize: 13,
+        lineHeight: 1.6,
+      }}
+    >
+      <strong>{formatDay(d.date)}</strong>
+      <div>Purchased: {formatCount(d.purchased)}</div>
+      <div>Sold: {formatCount(d.sold)}</div>
+      <div>Customer returns: {formatCount(d.customerReturned)}</div>
+      <div>Purchase returns: {formatCount(d.purchaseReturned)}</div>
+      <div>
+        <strong>Available: {formatCount(d.quantityAvailable)}</strong>
+      </div>
+    </div>
+  )
+}
+
+
+/* =========================================================
    COMPONENT
    ========================================================= */
 
@@ -197,8 +239,16 @@ function CategorySalesDashboard({ onRangeChange }) {
 
   const [productError, setProductError] = useState('')
 
-  // false: only products with a sale or return in the range; true: every product of the category
-  const [showAllProducts, setShowAllProducts] = useState(false)
+  // ── Day-wise available quantity graph ──
+  // null = closed, otherwise { productId: number | null, label: string }
+  // productId null = the whole category added up
+  const [dayWiseTarget, setDayWiseTarget] = useState(null)
+
+  const [dayWiseData, setDayWiseData] = useState(null) // { openingBalance, days: [...] }
+
+  const [dayWiseStatus, setDayWiseStatus] = useState('idle') // idle | loading | done | error
+
+  const [dayWiseError, setDayWiseError] = useState('')
 
 
   /* =======================================================
@@ -233,6 +283,7 @@ function CategorySalesDashboard({ onRangeChange }) {
       setProductData([])
       setProductStatus('idle')
       setProductError('')
+      setDayWiseTarget(null)
       return
     }
 
@@ -359,10 +410,10 @@ function CategorySalesDashboard({ onRangeChange }) {
 
   /* =======================================================
      FETCH DATA (products for the selected category)
-     Calls three APIs in parallel and merges them by product id:
-       1. sold       – gross quantity sold (returns NOT subtracted)
-       2. returns    – customer returns in the range
-       3. available  – available quantity for the range
+     Calls two APIs in parallel and merges them by product id:
+       1. sold     – gross quantity sold (returns NOT subtracted) + current stock
+       2. returns  – customer returns in the range (+ current stock)
+     Qty Available is the CURRENT stock, exactly as before.
      ======================================================= */
 
   useEffect(() => {
@@ -383,10 +434,9 @@ function CategorySalesDashboard({ onRangeChange }) {
           EndDate: dateRange.to,
         })
 
-        const [soldRows, returnRows, availableRows] = await Promise.all([
+        const [soldRows, returnRows] = await Promise.all([
           getJson(PRODUCT_API_URL, params, controller.signal),
           getJson(RETURNS_API_URL, params, controller.signal),
-          getJson(AVAILABLE_API_URL, params, controller.signal),
         ])
 
         const merged = new Map()
@@ -410,15 +460,18 @@ function CategorySalesDashboard({ onRangeChange }) {
           return merged.get(productId)
         }
 
-        // 1. Sold (gross)
+        // 1. Sold (gross) + current stock
         soldRows.forEach((item) => {
           const row = ensure(item)
           row.price = Number(item.price ?? item.Price ?? 0)
           row.mrp = Number(item.mrp ?? item.MRP ?? 0)
           row.quantitySold = Number(item.quantitySold ?? item.QuantitySold ?? 0)
+          row.quantityAvailable = Number(
+            item.quantityAvailable ?? item.QuantityAvailable ?? 0
+          )
         })
 
-        // 2. Returns
+        // 2. Returns (stock is only taken from here for products that were not sold)
         returnRows.forEach((item) => {
           const row = ensure(item)
           if (row.price == null) row.price = Number(item.price ?? item.Price ?? 0)
@@ -426,14 +479,11 @@ function CategorySalesDashboard({ onRangeChange }) {
           row.quantityReturned = Number(
             item.quantityReturned ?? item.QuantityReturned ?? 0
           )
-        })
-
-        // 3. Available for the date range (covers every product of the category)
-        availableRows.forEach((item) => {
-          const row = ensure(item)
-          row.quantityAvailable = Number(
-            item.quantityAvailable ?? item.QuantityAvailable ?? 0
-          )
+          if (row.quantitySold === 0) {
+            row.quantityAvailable = Number(
+              item.quantityAvailable ?? item.QuantityAvailable ?? 0
+            )
+          }
         })
 
         const formatted = [...merged.values()].sort(
@@ -466,6 +516,97 @@ function CategorySalesDashboard({ onRangeChange }) {
 
 
   /* =======================================================
+     FETCH DATA (day-wise available quantity for the graph)
+     Fires when the graph button is pressed, and again if the
+     category or the date range changes while it is open.
+     ======================================================= */
+
+  useEffect(() => {
+    if (
+      !dayWiseTarget ||
+      !selectedCategory ||
+      !dateRange.from ||
+      !dateRange.to
+    ) {
+      setDayWiseData(null)
+      setDayWiseStatus('idle')
+      return
+    }
+
+    const controller = new AbortController()
+
+    const fetchDayWise = async () => {
+      setDayWiseStatus('loading')
+      setDayWiseError('')
+
+      try {
+        const params = new URLSearchParams({
+          CategoryId: selectedCategory.categoryId,
+          StartDate: dateRange.from,
+          EndDate: dateRange.to,
+        })
+
+        if (dayWiseTarget.productId != null) {
+          params.set('ProductId', dayWiseTarget.productId)
+        }
+
+        const response = await fetch(`${DAYWISE_API_URL}?${params.toString()}`, {
+          signal: controller.signal,
+        })
+
+        if (!response.ok) {
+          const body = await response.json().catch(() => null)
+
+          throw new Error(
+            body?.message || `Request failed (${response.status})`
+          )
+        }
+
+        const data = await response.json()
+
+        const rows = data.days ?? data.Days ?? []
+
+        setDayWiseData({
+          openingBalance: Number(data.openingBalance ?? data.OpeningBalance ?? 0),
+          days: rows.map((item) => ({
+            date: String(item.date ?? item.Date).slice(0, 10),
+            purchased: Number(item.purchased ?? item.Purchased ?? 0),
+            sold: Number(item.sold ?? item.Sold ?? 0),
+            customerReturned: Number(
+              item.customerReturned ?? item.CustomerReturned ?? 0
+            ),
+            purchaseReturned: Number(
+              item.purchaseReturned ?? item.PurchaseReturned ?? 0
+            ),
+            quantityAvailable: Number(
+              item.quantityAvailable ?? item.QuantityAvailable ?? 0
+            ),
+          })),
+        })
+
+        setDayWiseStatus('done')
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return
+        }
+
+        setDayWiseError(
+          error.message ||
+            'Something went wrong while loading the day-wise quantities.'
+        )
+        setDayWiseStatus('error')
+      }
+    }
+
+    fetchDayWise()
+
+    return () => {
+      controller.abort()
+    }
+  }, [dayWiseTarget, selectedCategory, dateRange.from, dateRange.to])
+
+
+  /* =======================================================
      CATEGORY CLICK HANDLER
      Works for both the Bar chart's onClick payload shape
      ({ categoryId, categoryName, ... }) and the Line chart's
@@ -479,6 +620,8 @@ function CategorySalesDashboard({ onRangeChange }) {
     const categoryName = entry.categoryName ?? entry.payload?.categoryName
 
     if (categoryId == null) return
+
+    setDayWiseTarget(null)
 
     setSelectedCategory({
       categoryId,
@@ -529,15 +672,8 @@ function CategorySalesDashboard({ onRangeChange }) {
     (_, index) => index * tickInterval
   )
 
-  /* Rows shown in the product table */
-  const visibleProducts = showAllProducts
-    ? productData
-    : productData.filter(
-        (item) => item.quantitySold > 0 || item.quantityReturned > 0
-      )
-
   /* Totals for the clicked category's product table */
-  const productTotals = visibleProducts.reduce(
+  const productTotals = productData.reduce(
     (t, item) => ({
       quantitySold: t.quantitySold + item.quantitySold,
       quantityReturned: t.quantityReturned + item.quantityReturned,
@@ -898,7 +1034,10 @@ function CategorySalesDashboard({ onRangeChange }) {
             <button
               type="button"
               className="csd-date-filter-clear"
-              onClick={() => setSelectedCategory(null)}
+              onClick={() => {
+                setSelectedCategory(null)
+                setDayWiseTarget(null)
+              }}
             >
               Close
             </button>
@@ -914,29 +1053,34 @@ function CategorySalesDashboard({ onRangeChange }) {
             </p>
           )}
 
-          {productStatus === 'done' && (
-            <label className="csd-show-all">
-              <input
-                type="checkbox"
-                checked={showAllProducts}
-                onChange={(event) => setShowAllProducts(event.target.checked)}
-              />
-              {' '}Include products with no sales or returns in this range
-            </label>
-          )}
-
-          {productStatus === 'done' && visibleProducts.length === 0 && (
+          {productStatus === 'done' && productData.length === 0 && (
             <p className="csd-hint">
               No products sold or returned in this category for that range.
             </p>
           )}
 
-          {productStatus === 'done' && visibleProducts.length > 0 && (
+          {productStatus === 'done' && productData.length > 0 && (
             <>
               <p className="csd-hint">
                 Qty Sold is gross (returns are not subtracted). Qty Available
-                is calculated for the selected date range.
+                is the current stock. Use the graph buttons to see the
+                day-wise available quantity for the selected dates.
               </p>
+
+              <div className="csd-daywise-actions">
+                <button
+                  type="button"
+                  className="csd-date-filter-clear"
+                  onClick={() =>
+                    setDayWiseTarget({
+                      productId: null,
+                      label: `${selectedCategory.categoryName} (all products)`,
+                    })
+                  }
+                >
+                  Day-wise available quantity (graph)
+                </button>
+              </div>
 
               {/* On phones the CSS turns each row into a stacked card
                   (labels come from the data-label attributes). */}
@@ -953,10 +1097,11 @@ function CategorySalesDashboard({ onRangeChange }) {
                       <th className="csd-num">Qty Returned</th>
                       <th className="csd-num">Qty Available</th>
                       <th className="csd-num">Bill (MRP × Sold)</th>
+                      <th>Day-wise</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleProducts.map((item, index) => (
+                    {productData.map((item, index) => (
                       <tr
                         key={item.productId}
                         data-low-stock={item.quantityAvailable <= 5}
@@ -982,6 +1127,20 @@ function CategorySalesDashboard({ onRangeChange }) {
                         <td data-label="Bill (MRP × Sold)" className="csd-num">
                           {formatCurrency((item.mrp ?? 0) * item.quantitySold)}
                         </td>
+                        <td data-label="Day-wise">
+                          <button
+                            type="button"
+                            className="csd-date-filter-clear"
+                            onClick={() =>
+                              setDayWiseTarget({
+                                productId: item.productId,
+                                label: item.productName,
+                              })
+                            }
+                          >
+                            Graph
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1005,6 +1164,7 @@ function CategorySalesDashboard({ onRangeChange }) {
                       <td className="csd-num">
                         {formatCurrency(productTotals.bill)}
                       </td>
+                      <td />
                     </tr>
                   </tfoot>
                 </table>
@@ -1025,6 +1185,123 @@ function CategorySalesDashboard({ onRangeChange }) {
                 </div>
               </div>
             </>
+          )}
+
+
+          {/* =============================================
+              DAY-WISE AVAILABLE QUANTITY (graph + table)
+          ============================================= */}
+
+          {dayWiseTarget && (
+            <div className="csd-daywise">
+
+              <div className="csd-product-panel-header">
+                <h4>Day-wise available quantity — {dayWiseTarget.label}</h4>
+                <button
+                  type="button"
+                  className="csd-date-filter-clear"
+                  onClick={() => setDayWiseTarget(null)}
+                >
+                  Hide graph
+                </button>
+              </div>
+
+              <p className="csd-hint">
+                Available at the end of each day = purchases − sales + customer
+                returns − purchase returns, counted from the beginning up to
+                and including that day.
+              </p>
+
+              {dayWiseStatus === 'loading' && (
+                <p className="csd-hint">Loading day-wise quantities…</p>
+              )}
+
+              {dayWiseStatus === 'error' && (
+                <p className="csd-error" role="alert">
+                  {dayWiseError}
+                </p>
+              )}
+
+              {dayWiseStatus === 'done' && dayWiseData && (
+                <>
+                  <div className="csd-rechart">
+                    <ResponsiveContainer width="100%" height={chartHeight}>
+                      <LineChart
+                        data={dayWiseData.days}
+                        margin={{ top: 10, right: 16, left: 0, bottom: 10 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis
+                          dataKey="date"
+                          tickFormatter={formatDay}
+                          tick={tickStyle}
+                          minTickGap={16}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          tickFormatter={formatCount}
+                          tick={tickStyle}
+                          width={isMobile ? 44 : 60}
+                        />
+                        <Tooltip content={<DayTooltip />} />
+                        <Line
+                          type="monotone"
+                          dataKey="quantityAvailable"
+                          name="Available"
+                          stroke="#10b981"
+                          strokeWidth={isMobile ? 2 : 3}
+                          dot={{ r: isMobile ? 3 : 4 }}
+                          activeDot={{ r: isMobile ? 6 : 7 }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  <p className="csd-hint">
+                    Available before the first day:{' '}
+                    <strong>{formatCount(dayWiseData.openingBalance)}</strong>
+                  </p>
+
+                  <div className="csd-product-table-wrap">
+                    <table className="csd-product-table">
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th className="csd-num">Purchased</th>
+                          <th className="csd-num">Sold</th>
+                          <th className="csd-num">Customer Returns</th>
+                          <th className="csd-num">Purchase Returns</th>
+                          <th className="csd-num">Available</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dayWiseData.days.map((d) => (
+                          <tr key={d.date}>
+                            <td data-label="Date">{formatDay(d.date)}</td>
+                            <td data-label="Purchased" className="csd-num">
+                              {formatCount(d.purchased)}
+                            </td>
+                            <td data-label="Sold" className="csd-num">
+                              {formatCount(d.sold)}
+                            </td>
+                            <td data-label="Customer Returns" className="csd-num">
+                              {formatCount(d.customerReturned)}
+                            </td>
+                            <td data-label="Purchase Returns" className="csd-num">
+                              {formatCount(d.purchaseReturned)}
+                            </td>
+                            <td data-label="Available" className="csd-num">
+                              <strong>{formatCount(d.quantityAvailable)}</strong>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
+            </div>
           )}
 
         </div>

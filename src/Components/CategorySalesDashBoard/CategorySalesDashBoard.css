@@ -136,3 +136,8 @@
 @media (max-width: 640px) {
   .csd-product-table td.csd-num { text-align: right; }
 }
+.csd-daywise { margin-top: 1.5rem; }
+.csd-daywise-actions { margin: 0.75rem 0; }
+.csd-product-panel-header h4 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.csd-product-table th.csd-num,
+.csd-product-table td.csd-num { text-align: right; }
