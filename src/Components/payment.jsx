@@ -1,29 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import UpiQrPayment from './upiQrPayment';
+import CustomerDisplaySettings from './CustomerDisplaySettings';
+import {
+  loadSettings,
+  describeSettings,
+  openCustomerWindow,
+  warmScreenCache
+} from './customerDisplay';
+import { comDisplay, useComDisplay, BAUD_RATES } from './comDisplay';
 
 const PAYMENT_METHODS = ['Cash', 'Card', 'UPI', 'WALLET'];
 
-// Adjust this if your API is hosted elsewhere.
-// Wallet OTP now goes through TransactionController's /sendTransactionOtp and
-// /verifyTransactionOtp (OTP counter id -5 on the server).
-const API_BASE = 'https://gripstyleapi.runasp.net';
+// Card and UPI always collect exactly what is still owed: the amount is filled in
+// automatically and cannot be edited. Cash and WALLET start with the remaining
+// amount filled in, but the person can change it (partial payment).
+const AUTO_AMOUNT_METHODS = ['Card', 'UPI'];
 
-// Backend error paths return either JSON { message } or a plain string body — handle both.
-const readBody = async (response) => {
-  const raw = await response.text();
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return { message: raw };
-  }
-};
-const errorMessage = (data, fallback) =>
-  (typeof data === 'string' ? data : data?.message) || fallback;
+// Backend server. Adjust the path below if the OtpChecker controller lives elsewhere.
+const API_HOST = 'https://gripstyleapi.runasp.net';
+const API_BASE = `${API_HOST}/api/OtpChecker`;
 
 function Payment({
   invoiceNumber,
   payableAmount,
   walletBalance = 0,
-  customerPhone, // required for the sendTransactionOtp / verifyTransactionOtp endpoints
+  customerPhone, // required for the WalletOtp endpoint
+  upiGatewayId, // optional: id of the registered UPI phone; falls back to localStorage 'upiGatewayId'
   existingPayments = [],
   onUpdatePayments,
   onComplete,
@@ -35,16 +37,50 @@ function Payment({
   const [amountInput, setAmountInput] = useState('');
   const [error, setError] = useState('');
 
-  // ── Change calculator (display only, does not affect the payments) ──
-  const [receivedInput, setReceivedInput] = useState('');
+  // ── UPI QR: holds the amount being collected while the QR is open ──
+  const [upiAmount, setUpiAmount] = useState(null);
+  // The customer display window (QR only). null = no customer display: the QR
+  // then shows in the operator panel
+  const [upiWindow, setUpiWindow] = useState(null);
+  const upiWindowRef = useRef(null);
+
+  // Auto-save: only after a payment was added in this window (never when a bill that is
+  // already fully paid is merely opened), and only once.
+  const paidThisSessionRef = useRef(false);
+  const autoSavedRef = useRef(false);
+
+  // Where the QR is shown (saved on this computer, see CustomerDisplaySettings)
+  const [displayCfg, setDisplayCfg] = useState(() => loadSettings());
+  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
+
+  // COM port display (ESP32 over USB serial)
+  const com = useComDisplay();
+
+  // Lets "is the customer screen still connected?" be answered instantly at click time
+  useEffect(() => { warmScreenCache(); }, []);
+
+  // Re-open the COM display approved earlier, no click needed
+  useEffect(() => { comDisplay.autoConnect?.(); }, []);
+
+  const closeUpi = () => {
+    try { upiWindowRef.current?.close(); } catch { /* already closed */ }
+    upiWindowRef.current = null;
+    setUpiWindow(null);
+    setUpiAmount(null);
+  };
+
+  // If this payment window goes away, don't leave the customer display open
+  useEffect(() => () => {
+    try { upiWindowRef.current?.close(); } catch { /* ignore */ }
+  }, []);
 
   // ── OTP flow state ──
   const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [pendingWalletAmount, setPendingWalletAmount] = useState(null);
   const [otpInput, setOtpInput] = useState('');
   const [otpError, setOtpError] = useState('');
-  const [otpSending, setOtpSending] = useState(false); // sendTransactionOtp in flight
-  const [otpVerifying, setOtpVerifying] = useState(false); // verifyTransactionOtp in flight
+  const [otpSending, setOtpSending] = useState(false); // RecordOtp in flight
+  const [otpVerifying, setOtpVerifying] = useState(false); // VerifyOtp in flight
 
   const amountPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(payableAmount - amountPaid, 0);
@@ -55,36 +91,57 @@ function Payment({
     .reduce((sum, p) => sum + p.amount, 0);
   const walletRemaining = Math.max(walletBalance - walletUsed, 0);
 
-  // ── Change calculation ──
-  // The amount being settled is whatever is typed in the Amount box, or the full
-  // remaining balance if the box is empty. Change = cash received - that amount.
-  const received = Number(receivedInput);
-  const hasReceived = receivedInput.trim() !== '' && received > 0;
-  const amountToSettle = Number(amountInput) > 0 ? Number(amountInput) : remaining;
-  const changeDue = received - amountToSettle;
-  const isShort = hasReceived && changeDue < -0.001;
+  const isAutoAmount = AUTO_AMOUNT_METHODS.includes(method);
 
-  const handleSelectMethod = (m) => {
-    setMethod(m);
-    setError('');
-    setReceivedInput('');
+  // Remaining amount rounded to 2 decimals (what Card / UPI collect)
+  const remainingRounded = Math.round(remaining * 100) / 100;
 
-    if (m === 'WALLET') {
-      // Default to using the full available wallet balance, capped at what's still owed.
-      // The person can still edit this field down for a partial wallet payment.
-      const defaultWalletAmount = Math.min(remaining, walletRemaining);
-      setAmountInput(defaultWalletAmount > 0 ? defaultWalletAmount.toFixed(2) : '');
-    } else {
-      setAmountInput('');
-    }
+  // The amount a method starts with: everything still owed, and for the wallet
+  // no more than the wallet balance that is left.
+  const defaultAmountFor = (m) => {
+    const cap = m === 'WALLET' ? Math.min(remaining, walletRemaining) : remaining;
+    return cap > 0.001 ? cap.toFixed(2) : '';
   };
 
-  const commitPayment = (amt) => {
-    const newPayments = [...payments, { method, amount: amt, paidAt: new Date().toISOString() }];
+  // Cash and WALLET: (re)load the remaining amount whenever the method is picked or
+  // the balance changes (a payment was added or removed). The person can then edit it.
+  // Card and UPI do not use the input: they take the remaining amount directly.
+  useEffect(() => {
+    if (!AUTO_AMOUNT_METHODS.includes(method)) {
+      setAmountInput(defaultAmountFor(method));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method, remaining, walletRemaining]);
+
+  // Nothing left to pay -> save the bill by itself. For UPI this waits until the cashier
+  // has closed the QR / result window, so the customer still sees "Payment received".
+  useEffect(() => {
+    if (!paidThisSessionRef.current || autoSavedRef.current) return;
+    if (!isFullyPaid || upiAmount != null || otpModalOpen || isSubmitting) return;
+    autoSavedRef.current = true;
+    onComplete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFullyPaid, upiAmount, otpModalOpen, isSubmitting]);
+
+  const getCounterId = () => {
+    // Adjust the key/source here to match however you store the logged-in counter.
+    const raw = localStorage.getItem('counterId');
+    const id = raw ? parseInt(raw, 10) : NaN;
+    return Number.isNaN(id) ? null : id;
+  };
+
+  const handleSelectMethod = (m) => {
+    setMethod(m);   // the effect above loads the starting amount for Cash / WALLET
+    setError('');
+  };
+
+  // payMethod is explicit because the UPI callback can fire after the user
+  // has switched the selected method.
+  const commitPayment = (amt, payMethod = method) => {
+    paidThisSessionRef.current = true;
+    const newPayments = [...payments, { method: payMethod, amount: amt, paidAt: new Date().toISOString() }];
     setPayments(newPayments);
     onUpdatePayments(newPayments); // persist to parent's in-memory store, keyed by invoice
-    setAmountInput('');
-    setReceivedInput('');
   };
 
   const validateAmount = (amt) => {
@@ -100,8 +157,13 @@ function Payment({
     return '';
   };
 
-  // ── Sends the transaction OTP to the customer, then opens the OTP entry modal ──
+  // ── Kicks off WalletOtp, then opens the OTP entry modal ──
   const startWalletOtpFlow = async (amt) => {
+    const counterId = getCounterId();
+    if (counterId == null) {
+      setError('Could not determine counter ID. Please log in again.');
+      return;
+    }
     if (!customerPhone) {
       setError('No phone number on file for this customer — cannot send wallet OTP.');
       return;
@@ -111,16 +173,19 @@ function Payment({
     setError('');
 
     try {
-      const response = await fetch(`${API_BASE}/sendTransactionOtp`, {
+      const response = await fetch(`${API_BASE}/WalletOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber: customerPhone }),
+        body: JSON.stringify({
+          counterId,
+          phoneNumber: customerPhone,
+        }),
       });
 
-      const data = await readBody(response);
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(errorMessage(data, 'Failed to send OTP. Please try again.'));
+        setError(data?.message || 'Failed to send OTP. Please try again.');
         return;
       }
 
@@ -136,7 +201,8 @@ function Payment({
   };
 
   const handleAddPayment = () => {
-    const amt = Number(amountInput);
+    // Card / UPI always take what is still owed; Cash / WALLET take the (editable) input.
+    const amt = isAutoAmount ? remainingRounded : Number(amountInput);
     const validationError = validateAmount(amt);
     setError(validationError);
     if (validationError) return;
@@ -147,14 +213,36 @@ function Payment({
       return;
     }
 
+    if (method === 'UPI') {
+      // Don't add the payment yet — show the QR. The payment is only added once
+      // the money has arrived or the operator presses Accept (see onPaid below).
+      //
+      // The customer display must be opened directly inside this click handler,
+      // otherwise pop-up blockers stop it. openCustomerWindow() follows the saved
+      // setting and returns null when there is nothing to open (this-screen-only
+      // mode, customer screen not connected, pop-up blocked). In that case the QR
+      // is shown in the operator panel and the payment is accepted from there.
+      const win = openCustomerWindow();
+      upiWindowRef.current = win;
+      setUpiWindow(win);
+      // UPI carries 2 decimals only, so round before showing the QR.
+      setUpiAmount(Math.round(amt * 100) / 100);
+      return;
+    }
+
     commitPayment(amt);
   };
 
   const handleVerifyOtp = async () => {
+    const counterId = getCounterId();
     const otpVal = Number(otpInput);
 
     if (!otpVal || otpInput.trim().length === 0) {
       setOtpError('Enter the OTP sent to the customer.');
+      return;
+    }
+    if (counterId == null) {
+      setOtpError('Could not determine counter ID. Please log in again.');
       return;
     }
 
@@ -162,21 +250,28 @@ function Payment({
     setOtpError('');
 
     try {
-      const response = await fetch(`${API_BASE}/verifyTransactionOtp`, {
+      const response = await fetch(`${API_BASE}/VerifyOtp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber: customerPhone, otpVal }),
+        body: JSON.stringify({
+          counterId,
+          otpVal,
+          // WalletOtp hardcodes "NEW" as the InvoiceNumber on the record it saves —
+          // VerifyOtp must be sent the same value to find a match. If the backend is
+          // later updated to store the real invoice number instead, swap this back to `invoiceNumber`.
+          invoiceNumber: 'NEW',
+        }),
       });
 
-      const data = await readBody(response);
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setOtpError(errorMessage(data, 'Invalid OTP. Please try again.'));
+        setOtpError(data?.message || 'Invalid OTP. Please try again.');
         return;
       }
 
       // OTP verified — now actually add the wallet payment.
-      commitPayment(pendingWalletAmount);
+      commitPayment(pendingWalletAmount, 'WALLET');
       setOtpModalOpen(false);
       setPendingWalletAmount(null);
       setOtpInput('');
@@ -194,12 +289,13 @@ function Payment({
     setOtpError('');
   };
 
+  // Cash / WALLET: put the full remaining amount back after the person edited it
   const handlePayFull = () => {
-    const cap = method === 'WALLET' ? Math.min(remaining, walletRemaining) : remaining;
-    setAmountInput(cap.toFixed(2));
+    setAmountInput(defaultAmountFor(method));
   };
 
   const handleRemovePayment = (index) => {
+    autoSavedRef.current = false;   // the bill is not complete any more
     const newPayments = payments.filter((_, i) => i !== index);
     setPayments(newPayments);
     onUpdatePayments(newPayments);
@@ -266,53 +362,92 @@ function Payment({
             </div>
 
             <div style={styles.inputRow}>
-              <input
-                type="number"
-                placeholder="Amount"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                style={styles.amountInput}
-              />
-              <button onClick={handlePayFull} style={styles.fullButton}>Pay Full</button>
+              {isAutoAmount ? (
+                // Card / UPI: the remaining amount, filled in automatically (not editable)
+                <input
+                  type="text"
+                  value={remainingRounded.toFixed(2)}
+                  readOnly
+                  tabIndex={-1}
+                  title="The remaining amount is used automatically"
+                  style={{ ...styles.amountInput, ...styles.amountInputLocked }}
+                />
+              ) : (
+                // Cash / WALLET: starts with the remaining amount, can be edited
+                <input
+                  type="number"
+                  placeholder="Amount"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  style={styles.amountInput}
+                />
+              )}
+              {!isAutoAmount && (
+                <button onClick={handlePayFull} style={styles.fullButton}>Pay Full</button>
+              )}
               <button onClick={handleAddPayment} style={styles.addButton} disabled={otpSending}>
-                {otpSending && method === 'WALLET' ? 'Sending OTP...' : 'Add'}
+                {otpSending && method === 'WALLET' ? 'Sending OTP...' : 'Pay'}
               </button>
             </div>
 
-            {/* ── Change calculator (cash only) ── */}
-            {method === 'Cash' && (
-              <div style={styles.changeBox}>
-                <label style={styles.changeLabel} htmlFor="cash-received">
-                  Cash received from customer
-                </label>
-                <input
-                  id="cash-received"
-                  type="number"
-                  placeholder="e.g. 1000"
-                  value={receivedInput}
-                  onChange={(e) => setReceivedInput(e.target.value)}
-                  style={styles.amountInput}
-                />
-                {hasReceived && (
-                  <div style={styles.changeResult}>
-                    {isShort ? (
-                      <>
-                        <span>Still short by:</span>
-                        <strong style={{ color: '#dc3545' }}>
-                          ₹{Math.abs(changeDue).toFixed(2)}
-                        </strong>
-                      </>
-                    ) : (
-                      <>
-                        <span>Change to return:</span>
-                        <strong style={{ color: '#28a745', fontSize: '1.15rem' }}>
-                          ₹{Math.max(changeDue, 0).toFixed(2)}
-                        </strong>
-                      </>
-                    )}
-                  </div>
-                )}
+            {isAutoAmount && (
+              <p style={styles.autoHint}>
+                {method === 'UPI'
+                  ? `Pay shows the QR for the remaining ₹${remainingRounded.toFixed(2)}.`
+                  : `Card collects the full remaining ₹${remainingRounded.toFixed(2)}.`}
+              </p>
+            )}
+
+            {method === 'UPI' && (
+              <div style={styles.displayRow}>
+                <span>
+                  Customer display: <strong>{describeSettings(displayCfg)}</strong>
+                </span>
+                <button onClick={() => setShowDisplaySettings(true)} style={styles.fullButton}>
+                  Change
+                </button>
               </div>
+            )}
+
+            {method === 'UPI' && com.supported && (
+              <div style={styles.displayRow}>
+                <span>
+                  COM display:{' '}
+                  <strong style={{ color: com.connected ? '#28a745' : '#dc3545' }}>
+                    {com.connected ? 'Connected' : com.connecting ? 'Connecting…' : 'Not connected'}
+                  </strong>
+                </span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={com.baudRate ?? com.baud}
+                    onChange={(e) => comDisplay.setBaud(e.target.value)}
+                    disabled={com.connected || com.connecting}
+                    title="Baud rate (can only be changed while disconnected)"
+                    style={styles.baudSelect}
+                  >
+                    {BAUD_RATES.map((b) => (
+                      <option key={b} value={b}>{b} baud</option>
+                    ))}
+                  </select>
+                  {com.connected ? (
+                    <button onClick={() => comDisplay.disconnect()} style={styles.fullButton}>
+                      Disconnect
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => comDisplay.connect()}
+                      style={styles.fullButton}
+                      disabled={com.connecting}
+                    >
+                      Connect
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
+
+            {method === 'UPI' && com.supported && com.error && !com.connected && (
+              <p style={styles.errorText}>COM display: {com.error}</p>
             )}
 
             {error && <p style={styles.errorText}>{error}</p>}
@@ -376,6 +511,25 @@ function Payment({
           </div>
         </div>
       )}
+
+      {showDisplaySettings && (
+        <CustomerDisplaySettings
+          onClose={() => setShowDisplaySettings(false)}
+          onSaved={() => setDisplayCfg(loadSettings())}
+        />
+      )}
+
+      {upiAmount != null && (
+        <UpiQrPayment
+          amount={upiAmount}
+          invoiceNumber={invoiceNumber}
+          gatewayId={upiGatewayId}
+          targetWindow={upiWindow}
+          onDisplayWindowChange={(win) => { upiWindowRef.current = win; }}
+          onPaid={({ amount }) => commitPayment(Number(amount), 'UPI')}
+          onClose={closeUpi}
+        />
+      )}
     </div>
   );
 }
@@ -432,18 +586,21 @@ const styles = {
     opacity: 0.5, cursor: 'not-allowed',
   },
   inputRow: { display: 'flex', gap: '8px' },
+  displayRow: {
+    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
+    fontSize: '0.8rem', color: '#555',
+  },
+  baudSelect: {
+    padding: '8px 6px', border: '1px solid #ccc', borderRadius: '4px',
+    fontSize: '0.8rem', backgroundColor: '#fff',
+  },
   amountInput: {
     flex: 1, padding: '10px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '1rem',
   },
-  changeBox: {
-    display: 'flex', flexDirection: 'column', gap: '6px',
-    padding: '10px', backgroundColor: '#f1f8ff', border: '1px solid #cfe2ff', borderRadius: '6px',
+  amountInputLocked: {
+    backgroundColor: '#f1f3f5', color: '#333', cursor: 'not-allowed', fontWeight: 'bold',
   },
-  changeLabel: { fontSize: '0.8rem', color: '#555', fontWeight: 600 },
-  changeResult: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    fontSize: '0.95rem', color: '#333', paddingTop: '4px',
-  },
+  autoHint: { margin: 0, fontSize: '0.8rem', color: '#6c757d' },
   fullButton: {
     padding: '10px 12px', backgroundColor: '#eee', border: '1px solid #ccc',
     borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', whiteSpace: 'nowrap',
