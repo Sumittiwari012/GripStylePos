@@ -16,9 +16,8 @@ const PAYMENT_METHODS = ['Cash', 'Card', 'UPI', 'WALLET'];
 // amount filled in, but the person can change it (partial payment).
 const AUTO_AMOUNT_METHODS = ['Card', 'UPI'];
 
-// Backend server. Adjust the path below if the OtpChecker controller lives elsewhere.
-const API_HOST = 'https://gripstyleapi.runasp.net';
-const API_BASE = `${API_HOST}/api/OtpChecker`;
+// Adjust this if your API is hosted elsewhere / behind a different base path.
+const API_BASE = 'https://gripstyleapi.runasp.net/api/OtpChecker';
 
 function Payment({
   invoiceNumber,
