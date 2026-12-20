@@ -12,6 +12,7 @@ import { auditRoutes } from "./Components/Audit/routes";
 import { rackRoutes } from "./Components/Rack/rackRoutes";
 import StoreLogin, { RequireStoreUser } from './Components/Store/StoreLogin';
 import StorePanel from './Components/Store/StorePanel';
+import PurchasePriceScanner from './Components/GetPurchasePrice/PurchasePriceScanner';
 
 function App() {
   return (
@@ -27,6 +28,17 @@ function App() {
           so they no longer have routes of their own. */}
       <Route path="/store-login" element={<StoreLogin />} />
       <Route path="/store" element={<RequireStoreUser><StorePanel /></RequireStoreUser>} />
+
+      {/* Purchase price scanner: normally opened from the "Purchase price" tab in the store panel.
+          This route is only a direct link to the same page, and also needs a store login. */}
+      <Route
+        path="/purchase-price"
+        element={
+          <RequireStoreUser>
+            <div className="sp-page"><main className="sp-main"><PurchasePriceScanner /></main></div>
+          </RequireStoreUser>
+        }
+      />
 
       {/* Sub-pages the Offers tab links to; only reachable once logged in to the store. */}
       <Route path="/offers/coupon" element={<RequireStoreUser><CouponVoucher /></RequireStoreUser>} />

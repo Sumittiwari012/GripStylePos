@@ -1,0 +1,133 @@
+/* Styles for PurchasePriceScanner.jsx. Uses currentColor / inherit so it follows storePanel.css. */
+
+.pp-help {
+  margin: 0 0 12px;
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+
+.pp-muted {
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+
+.pp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pp-input {
+  flex: 1;
+  min-width: 180px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 6px;
+}
+
+.pp-btn {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pp-btn:focus-visible,
+.pp-input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.pp-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pp-btn-primary {
+  border-color: #1a7f37;
+  color: #1a7f37;
+  font-weight: 600;
+}
+
+.pp-error {
+  margin: 12px 0 0;
+  color: #b42318;
+}
+
+.pp-video {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin-top: 12px;
+  border-radius: 8px;
+  background: #000;
+}
+
+.pp-result {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(128, 128, 128, 0.5);
+}
+
+.pp-name {
+  font-weight: 600;
+}
+
+.pp-price {
+  margin: 10px 0 6px;
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-source {
+  display: inline-block;
+  padding: 1px 10px;
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.pp-result .pp-help {
+  margin-top: 12px;
+  margin-bottom: 4px;
+}
+
+.pp-table-wrap {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.pp-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pp-table th,
+.pp-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.pp-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}

@@ -4,6 +4,7 @@ import { storeSession } from "./StoreLogin";
 import GodownSection from "./GodownSection";
 import DispatchSection from "./DispatchSection";
 import RackSection from "./RackSection";
+import PurchasePriceScanner from "../GetPurchasePrice/PurchasePriceScanner";
 import "./storePanel.css";
 
 // Reached only through this panel: these pages have no routes of their own in App.jsx.
@@ -19,12 +20,14 @@ const ProductStockReport = lazy(() => import("../ProductStockReport"));
 //   1. Check godown        stock in the godown linked to this store (see GodownSection.jsx)
 //   2. Dispatch            goods leaving / entering the godown, and creating a new dispatch (see DispatchSection.jsx)
 //   3. Assign rack         put received goods on racks in the store (see RackSection.jsx)
-//   4-7. Offers, Accounts, Sales, Stock report   existing pages, opened only from here
+//   4. Purchase price      scan a barcode and see its purchase price(s) (see ../GetPurchasePrice/PurchasePriceScanner.jsx)
+//   5-8. Offers, Accounts, Sales, Stock report   existing pages, opened only from here
 
 const SECTIONS = [
   { key: "godown", label: "Check godown", desc: "Stock in your godown" },
   { key: "dispatch", label: "Dispatch", desc: "Send and receive goods" },
   { key: "rack", label: "Assign rack", desc: "Put goods on racks" },
+  { key: "price", label: "Purchase price", desc: "Scan a barcode for its cost" },
   { key: "offers", label: "Offers", desc: "Create and manage offers" },
   { key: "accounts", label: "Accounts", desc: "Payments and accounts" },
   { key: "sales", label: "Sales", desc: "Sales dashboard" },
@@ -138,6 +141,7 @@ export default function StorePanel() {
           {activeTab === "godown" && <GodownSection session={s} />}
           {activeTab === "dispatch" && <DispatchSection session={s} />}
           {activeTab === "rack" && <RackSection session={s} />}
+          {activeTab === "price" && <PurchasePriceScanner />}
           <Suspense fallback={<p className="sp-foot" aria-busy="true">Loading…</p>}>
             {activeTab === "offers" && <Offers />}
             {activeTab === "accounts" && <Accounts />}
