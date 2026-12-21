@@ -36,6 +36,10 @@ function Payment({
   const [amountInput, setAmountInput] = useState('');
   const [error, setError] = useState('');
 
+  // ── Cash: the note(s) the customer hands over, kept apart from the amount deducted ──
+  const [cashReceived, setCashReceived] = useState('');
+  const [changeDue, setChangeDue] = useState(null); // { received, amount, change } while the popup is open
+
   // ── UPI QR: holds the amount being collected while the QR is open ──
   const [upiAmount, setUpiAmount] = useState(null);
   // The customer display window (QR only). null = no customer display: the QR
@@ -92,6 +96,13 @@ function Payment({
 
   const isAutoAmount = AUTO_AMOUNT_METHODS.includes(method);
 
+  // Cash: change = cash received - amount deducted from the bill (NOT - bill total).
+  // Example: bill 499, received 500, deduct 200 -> return 300, remaining 299.
+  const cashChange =
+    method === 'Cash' && cashReceived !== '' && Number(amountInput) > 0
+      ? Math.round((Number(cashReceived) - Number(amountInput)) * 100) / 100
+      : null;
+
   // Remaining amount rounded to 2 decimals (what Card / UPI collect)
   const remainingRounded = Math.round(remaining * 100) / 100;
 
@@ -109,18 +120,20 @@ function Payment({
     if (!AUTO_AMOUNT_METHODS.includes(method)) {
       setAmountInput(defaultAmountFor(method));
     }
+    setCashReceived('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, remaining, walletRemaining]);
 
   // Nothing left to pay -> save the bill by itself. For UPI this waits until the cashier
   // has closed the QR / result window, so the customer still sees "Payment received".
+  // For cash it waits until the cashier has confirmed the change was returned.
   useEffect(() => {
     if (!paidThisSessionRef.current || autoSavedRef.current) return;
-    if (!isFullyPaid || upiAmount != null || otpModalOpen || isSubmitting) return;
+    if (!isFullyPaid || upiAmount != null || otpModalOpen || changeDue || isSubmitting) return;
     autoSavedRef.current = true;
     onComplete();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFullyPaid, upiAmount, otpModalOpen, isSubmitting]);
+  }, [isFullyPaid, upiAmount, otpModalOpen, changeDue, isSubmitting]);
 
   const getCounterId = () => {
     // Adjust the key/source here to match however you store the logged-in counter.
@@ -136,9 +149,9 @@ function Payment({
 
   // payMethod is explicit because the UPI callback can fire after the user
   // has switched the selected method.
-  const commitPayment = (amt, payMethod = method) => {
+  const commitPayment = (amt, payMethod = method, extra = {}) => {
     paidThisSessionRef.current = true;
-    const newPayments = [...payments, { method: payMethod, amount: amt, paidAt: new Date().toISOString() }];
+    const newPayments = [...payments, { method: payMethod, amount: amt, paidAt: new Date().toISOString(), ...extra }];
     setPayments(newPayments);
     onUpdatePayments(newPayments); // persist to parent's in-memory store, keyed by invoice
   };
@@ -226,6 +239,20 @@ function Payment({
       setUpiWindow(win);
       // UPI carries 2 decimals only, so round before showing the QR.
       setUpiAmount(Math.round(amt * 100) / 100);
+      return;
+    }
+
+    if (method === 'Cash') {
+      // Blank "cash received" means the customer gave the exact amount.
+      const received = cashReceived === '' ? amt : Number(cashReceived);
+      if (received < amt - 0.001) {
+        setError(`Cash received (₹${received.toFixed(2)}) is less than the cash amount (₹${amt.toFixed(2)}).`);
+        return;
+      }
+      const change = Math.round((received - amt) * 100) / 100;
+      commitPayment(amt, 'Cash', { received, change });
+      setCashReceived(''); // needed when the same amount is left to pay again
+      if (change > 0) setChangeDue({ received, amount: amt, change });
       return;
     }
 
@@ -360,6 +387,22 @@ function Payment({
               })}
             </div>
 
+            {method === 'Cash' && (
+              <label style={styles.fieldLabel}>
+                Cash received from customer (₹)
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 500 (leave blank if exact)"
+                  value={cashReceived}
+                  onChange={(e) => { setCashReceived(e.target.value); setError(''); }}
+                  style={styles.amountInput}
+                />
+              </label>
+            )}
+
+            {method === 'Cash' && <span style={styles.fieldLabel}>Amount to deduct from bill (₹)</span>}
+
             <div style={styles.inputRow}>
               {isAutoAmount ? (
                 // Card / UPI: the remaining amount, filled in automatically (not editable)
@@ -388,6 +431,13 @@ function Payment({
                 {otpSending && method === 'WALLET' ? 'Sending OTP...' : 'Pay'}
               </button>
             </div>
+
+            {cashChange != null && (
+              <div style={{ ...styles.changeRow, color: cashChange < 0 ? '#dc3545' : '#155724' }}>
+                <span>{cashChange < 0 ? 'Short by:' : 'Change to return:'}</span>
+                <strong>₹{Math.abs(cashChange).toFixed(2)}</strong>
+              </div>
+            )}
 
             {isAutoAmount && (
               <p style={styles.autoHint}>
@@ -458,7 +508,14 @@ function Payment({
             <h3 style={styles.subTitle}>Payments Made</h3>
             {payments.map((p, i) => (
               <div key={i} style={styles.paymentRow}>
-                <span>{p.method}</span>
+                <span>
+                  {p.method}
+                  {p.change > 0 && (
+                    <small style={styles.paymentNote}>
+                      Received ₹{p.received.toFixed(2)} · Change ₹{p.change.toFixed(2)}
+                    </small>
+                  )}
+                </span>
                 <span>₹{p.amount.toFixed(2)}</span>
                 <button onClick={() => handleRemovePayment(i)} style={styles.removeButton}>&times;</button>
               </div>
@@ -507,6 +564,23 @@ function Payment({
                 {otpVerifying ? 'Checking...' : 'Check'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {changeDue && (
+        <div style={styles.otpOverlay}>
+          <div style={{ ...styles.otpWindow, textAlign: 'center' }}>
+            <h3 style={styles.title}>Return change</h3>
+            <div style={styles.changeBig}>₹{changeDue.change.toFixed(2)}</div>
+            <p style={styles.otpHint}>
+              Received ₹{changeDue.received.toFixed(2)} − cash payment ₹{changeDue.amount.toFixed(2)}
+              <br />
+              Bill remaining: ₹{remaining.toFixed(2)}
+            </p>
+            <button onClick={() => setChangeDue(null)} style={styles.addButton} autoFocus>
+              Change returned
+            </button>
           </div>
         </div>
       )}
@@ -608,6 +682,15 @@ const styles = {
     padding: '10px 16px', backgroundColor: '#28a745', color: '#fff',
     border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold',
   },
+  fieldLabel: {
+    display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem', color: '#555',
+  },
+  changeRow: {
+    display: 'flex', justifyContent: 'space-between', padding: '8px 10px',
+    backgroundColor: '#f8f9fa', borderRadius: '4px', fontSize: '1rem',
+  },
+  changeBig: { fontSize: '2.2rem', fontWeight: 'bold', color: '#28a745', marginBottom: '10px' },
+  paymentNote: { display: 'block', color: '#6c757d', fontSize: '0.75rem' },
   errorText: { color: '#dc3545', fontSize: '0.85rem', margin: 0 },
   paymentsList: { marginTop: '10px' },
   paymentRow: {
