@@ -7,7 +7,7 @@ const GROUP_API = 'https://gripstyleapi.runasp.net/api/MTempGroup'
 const MAX_SLOTS = 10
 const MAX_GROUP_BARCODES = 500
 
-// Offer type ids match the ones seeded in the backend (1 flat, 2 percent, 3 bxgy, 4 bundle)
+// Offer type ids match the ones seeded in the backend (1 flat, 2 percent, 3 bxgy, 4 bundle, 5 fixed price)
 export const OFFER_TYPES = {
   flat: {
     typeId: 1,
@@ -44,6 +44,16 @@ export const OFFER_TYPES = {
     hasGet: false,
     base: '#2E6DA4',
     deep: '#204E78',
+  },
+  fixed: {
+    typeId: 5,
+    title: 'Fixed Price',
+    blurb: 'Every eligible item drops to one price, e.g. ₹699, ₹799 and ₹899 all at ₹499.',
+    reward: 'fixed',
+    hasGet: false,
+    hideQty: true,
+    base: '#9A6212',
+    deep: '#70470C',
   },
 }
 
@@ -244,7 +254,7 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
 
 // ---------------- slot editor ----------------
 
-function SlotEditor({ title, hint, slots, onChange, categories, subsByCat, ensureSubs }) {
+function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByCat, ensureSubs }) {
   const [pickerIndex, setPickerIndex] = useState(null)
 
   const update = (i, patch) =>
@@ -282,7 +292,7 @@ function SlotEditor({ title, hint, slots, onChange, categories, subsByCat, ensur
         const scopeLabel = subName ? `${subName}${catName ? ` (${catName})` : ''}` : 'the chosen sub-category'
 
         return (
-          <div className="of-slot" key={i}>
+          <div className={`of-slot ${hideQty ? 'of-slot--noqty' : ''}`} key={i}>
             <select
               className="of-input"
               value={s.categoryId}
@@ -325,15 +335,17 @@ function SlotEditor({ title, hint, slots, onChange, categories, subsByCat, ensur
                 ))}
             </select>
 
-            <input
-              className="of-input of-input--qty"
-              type="number"
-              min="1"
-              step="1"
-              value={s.qty}
-              onChange={(e) => update(i, { qty: e.target.value })}
-              aria-label="Quantity"
-            />
+            {!hideQty && (
+              <input
+                className="of-input of-input--qty"
+                type="number"
+                min="1"
+                step="1"
+                value={s.qty}
+                onChange={(e) => update(i, { qty: e.target.value })}
+                aria-label="Quantity"
+              />
+            )}
 
             <button
               type="button"
@@ -415,17 +427,18 @@ function rewardText(o) {
   if (o.offerTypeId === 1) return `₹${o.flatAmount} off`
   if (o.offerTypeId === 2) return `${o.discountPercentage}% off`
   if (o.offerTypeId === 4) return `Bundle at ₹${o.comboPrice}`
+  if (o.offerTypeId === 5) return `Every item at ₹${o.comboPrice}`
   if (o.discountPercentage > 0) return `GET items ${o.discountPercentage}% off`
   if (o.flatAmount > 0) return `GET items ₹${o.flatAmount} off`
   return 'GET items free'
 }
 
 // subCategoryName is the sub-category name, or the group name when isGroup is true
-const slotsText = (slots) =>
+const slotsText = (slots, hideQty) =>
   slots
     .map((s) => {
       const label = s.subCategoryName ?? `#${s.subCategoryId}`
-      return `${label}${s.isGroup ? ' (custom group)' : ''} × ${s.qty}`
+      return `${label}${s.isGroup ? ' (custom group)' : ''}${hideQty ? '' : ` × ${s.qty}`}`
     })
     .join(', ')
 
@@ -542,6 +555,9 @@ export function OfferTypePage({ config, onBack }) {
       discountPercentage = value
     } else if (config.reward === 'combo') {
       if (!(value > 0)) return setError('Enter a bundle price greater than 0')
+      comboPrice = value
+    } else if (config.reward === 'fixed') {
+      if (!(value > 0)) return setError('Enter a selling price greater than 0')
       comboPrice = value
     } else if (config.reward === 'getReward') {
       if (getMode === 'percent') {
@@ -660,6 +676,8 @@ export function OfferTypePage({ config, onBack }) {
       ? 'Discount percentage (%)'
       : config.reward === 'combo'
       ? 'Bundle price (₹)'
+      : config.reward === 'fixed'
+      ? 'Price for each item (₹)'
       : getMode === 'percent'
       ? 'Percentage off the GET items (%)'
       : 'Flat amount off the GET items (₹)'
@@ -721,7 +739,8 @@ export function OfferTypePage({ config, onBack }) {
 
           <SlotEditor
             title={config.hasGet ? 'BUY — customer buys' : 'Applies to'}
-            hint="Pick a category, then a sub-category and how many units are needed. To include only some products, choose “Create custom group” and tick the barcodes."
+            hint={`Pick a category, then a sub-category${config.hideQty ? '' : ' and how many units are needed'}. To include only some products, choose “Create custom group” and tick the barcodes.`}
+            hideQty={config.hideQty}
             slots={buySlots}
             onChange={setBuySlots}
             categories={categories}
@@ -812,7 +831,7 @@ export function OfferTypePage({ config, onBack }) {
                   </div>
                   <p className="of-offer__line">{rewardText(o)}</p>
                   <p className="of-offer__line">
-                    Buy: {slotsText(o.buySlots)}
+                    {config.hideQty ? 'Applies to' : 'Buy'}: {slotsText(o.buySlots, config.hideQty)}
                     {config.hasGet && o.getSlots.length > 0 && <> · Get: {slotsText(o.getSlots)}</>}
                   </p>
                   {o.validTill && (
@@ -1012,6 +1031,7 @@ export function OfferTypePage({ config, onBack }) {
           .of-slot { grid-template-columns: 1.2fr 1.2fr 80px 40px; align-items: center; }
           .of-slot .of-input--qty, .of-slot .of-icon-btn { grid-column: auto; }
           .of-slot .of-slot__extra { grid-column: 1 / -1; }
+          .of-slot--noqty { grid-template-columns: 1fr 1fr 40px; }
         }
       `}</style>
     </div>

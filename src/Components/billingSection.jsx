@@ -1,4 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import {
+  ShoppingCart, Trash2, X, Minus, Plus, Search, UserPlus,
+  FileText, Save, CreditCard
+} from 'lucide-react';
 import './billingSection.css';
 import AddCustomer from './addCustomer';
 import Quotation from './quotation';
@@ -88,7 +92,27 @@ const isOutOfStock = (product) => {
   return stock !== null && stock <= 0;
 };
 
-function BillingSection({ products = [], cart = [], setCart }) {
+// Spreads the manual (whole-bill) discount over the bill lines in proportion to
+// each line's value. Works in paise, so the lines always add up to the payable amount.
+const spreadDiscount = (lines, discountAmount) => {
+  const values = lines.map((l) => l.price * l.quantity);
+  const gross = values.reduce((s, v) => s + v, 0);
+  if (!(discountAmount > 0) || !(gross > 0)) return lines;
+
+  const target = Math.round((gross - discountAmount) * 100);
+  const exact = values.map((v) => (v / gross) * target);
+  const paise = exact.map(Math.floor);
+  const spare = target - paise.reduce((s, v) => s + v, 0);
+  exact
+    .map((v, i) => [v - paise[i], i])
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, spare)
+    .forEach(([, i]) => { paise[i] += 1; });
+
+  return lines.map((l, i) => ({ ...l, price: paise[i] / 100 / l.quantity }));
+};
+
+function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 }) {
   const [isCustomerWindowOpen, setIsCustomerWindowOpen] = useState(false);
   const [isQuotationListOpen, setIsQuotationListOpen] = useState(false);
   const [isPaymentWindowOpen, setIsPaymentWindowOpen] = useState(false);
@@ -206,6 +230,26 @@ function BillingSection({ products = [], cart = [], setCart }) {
     prevCartLengthRef.current = cart.length;
   }, [cart]);
 
+  // ── Latest entry: the item just added OR whose quantity just went up ──
+  const [latest, setLatest] = useState({ id: null, tick: 0 });
+  const prevQtyRef = useRef(new Map());
+  const itemsRef = useRef(null);
+  useEffect(() => {
+    const changed = cart.filter((i) => i.quantity > (prevQtyRef.current.get(i.id) ?? 0));
+    prevQtyRef.current = new Map(cart.map((i) => [i.id, i.quantity]));
+    if (changed.length) setLatest((l) => ({ id: changed[changed.length - 1].id, tick: l.tick + 1 }));
+  }, [cart]);
+  useEffect(() => {
+    const box = itemsRef.current;
+    const row = box?.querySelector('.bs-row--latest');
+    if (!row) return;
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const head = box.querySelector('thead')?.offsetHeight ?? 0;
+    if (r.top < b.top + head) box.scrollTop -= b.top + head - r.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }, [latest]);
+
   // ── Derived bill lines: offers first, then coupon (honouring immuneToCoupon) ──
   const engineLines = useMemo(() => safeBuildBillLines(enrichedCart, offers), [enrichedCart, offers]);
   const { lines: billLines, overriddenOfferIds } = useMemo(
@@ -263,20 +307,22 @@ function BillingSection({ products = [], cart = [], setCart }) {
   // Pre-coupon total, used for coupon eligibility checks
   const preCouponTotal = engineLines.reduce((sum, l) => sum + l.price * l.quantity, 0);
 
-  const taxableAmount = billLines.reduce((sum, l) => {
+  const safeDiscount = Math.min(Math.max(Number(discount) || 0, 0), totalAmount);
+  const payableAmount = totalAmount - safeDiscount;
+  // Bill lines with the manual discount shared out: used for the table, tax, sale and receipt
+  const netLines = spreadDiscount(billLines, safeDiscount);
+
+  const taxableAmount = netLines.reduce((sum, l) => {
     const cgst = Number(l.cgst) || 0;
     return sum + (l.price * l.quantity) / (100 + 2 * cgst) * 100;
   }, 0);
-  const taxAmount = billLines.reduce((sum, l) => {
+  const taxAmount = netLines.reduce((sum, l) => {
     const cgst = Number(l.cgst) || 0;
     const taxable = (l.price * l.quantity) / (100 + 2 * cgst) * 100;
     return sum + taxable * (cgst / 100) * 2;
   }, 0);
 
   const totalCouponDiscount = billLines.reduce((s, l) => s + (l.couponOff || 0) * l.quantity, 0);
-
-  const safeDiscount = Math.min(Math.max(Number(discount) || 0, 0), totalAmount);
-  const payableAmount = totalAmount - safeDiscount;
 
   const currentPayments = paymentsByInvoice[invoiceNumber] ?? [];
   const amountPaid = currentPayments.reduce((sum, p) => sum + p.amount, 0);
@@ -567,11 +613,73 @@ function BillingSection({ products = [], cart = [], setCart }) {
         return (p.productName ?? '').toLowerCase().includes(term) || (p.barcode ?? '').toLowerCase().includes(term);
       });
 
-  const handleSearchKeyDown = (e) => {
-    if (e.key === 'Enter' && searchResults.length > 0) {
-      handleAddFromSearch(searchResults.find((p) => !isOutOfStock(p)) ?? searchResults[0]);
+  // Enter / scanner: an exact barcode wins, otherwise the first in-stock match
+  const submitCode = (raw) => {
+    const term = raw.trim().toLowerCase();
+    if (!term) return;
+    const has = (v) => (v ?? '').toLowerCase().includes(term);
+    const matches = products.filter((p) => has(p.productName) || has(p.barcode));
+    const product =
+      products.find((p) => (p.barcode ?? '').trim().toLowerCase() === term) ??
+      matches.find((p) => !isOutOfStock(p)) ?? matches[0];
+    if (product) handleAddFromSearch(product);
+    else {
+      setToast(`No product found for "${raw.trim()}".`);
+      clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToast(''), 4000);
     }
+    setItemSearchTerm(''); // the next scan must start from an empty box
   };
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter') submitCode(e.target.value);
+  };
+
+  // ── Catch typing and scans from anywhere on the billing screen ──
+  const scanRef = useRef({ text: '', last: 0, field: null, before: '' });
+  const keyHandlerRef = useRef(() => {});
+  keyHandlerRef.current = (e) => {
+    if (isCustomerWindowOpen || isQuotationListOpen || isPaymentWindowOpen || completedInvoice ||
+        document.querySelector('.pdt-overlay, .cds-overlay')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const scan = scanRef.current;
+    const fast = e.timeStamp - scan.last < 50; // scanners type far faster than people
+
+    if (e.key === 'Enter') {
+      // A scan that landed in another box (discount, coupon, phone...): undo it and bill the item
+      if (fast && scan.field && scan.text.length >= 4) {
+        e.preventDefault();
+        e.stopPropagation();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(scan.field, scan.before);
+        scan.field.dispatchEvent(new Event('input', { bubbles: true }));
+        searchInputRef.current?.focus();
+        submitCode(scan.text);
+      }
+      scan.text = '';
+      return;
+    }
+    if (e.key.length !== 1 || e.key === ' ' && !scan.text) return;
+
+    if (!fast) {
+      const el = e.target;
+      scan.text = '';
+      scan.field = null;
+      if (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio'].includes(el.type)) {
+        if (el !== searchInputRef.current) {
+          scan.field = el;
+          scan.before = el.value;
+        }
+      } else if (!(el instanceof HTMLTextAreaElement)) {
+        searchInputRef.current?.focus(); // this same keystroke now lands in the search box
+      }
+    }
+    scan.text += e.key;
+    scan.last = e.timeStamp;
+  };
+  useEffect(() => {
+    const onKey = (e) => keyHandlerRef.current(e);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const handleUpdatePayments = (newPayments) => {
     setPaymentsByInvoice((prev) => ({ ...prev, [invoiceNumber]: newPayments }));
@@ -600,14 +708,14 @@ function BillingSection({ products = [], cart = [], setCart }) {
     const payload = {
       phoneNumber: selectedCustomer?.mobileNumber ?? selectedCustomer?.phoneNumber,
       invoiceNumber: finalInvoiceNumber,
-      totalAmount,
+      totalAmount: payableAmount, // the manual discount is already inside the item prices
       discount: 0, // discount is no longer reported to the customer purchase master
       couponCode: appliedCoupon?.code ?? null,
       payableAmount,
       counterId: Number(counterId),
       // One entry per bill line: the same product can appear more than once
       // (once per offer application, plus a plain line).
-      items: billLines.map((item) => {
+      items: netLines.map((item) => {
         const mrp = Number(item.mrp) || item.price;
         const itemDiscount = Math.max(mrp - item.price, 0) * item.quantity;
         return {
@@ -642,9 +750,9 @@ function BillingSection({ products = [], cart = [], setCart }) {
 
       const finalizedInvoiceNumber = result?.invoiceNumber || finalInvoiceNumber;
 
+      // netLines already include the manual discount, so it is not added again
       const totalSaved =
-        billLines.reduce((s, l) => s + Math.max((Number(l.mrp) || l.price) - l.price, 0) * l.quantity, 0) +
-        safeDiscount;
+        netLines.reduce((s, l) => s + Math.max((Number(l.mrp) || l.price) - l.price, 0) * l.quantity, 0);
 
       const customerName = selectedCustomer?.customerName ?? selectedCustomer?.name;
       sendInvoiceViaWhatsApp({
@@ -654,8 +762,8 @@ function BillingSection({ products = [], cart = [], setCart }) {
         message: buildInvoiceMessageText({
           invoiceNumber: finalizedInvoiceNumber,
           customerName,
-          items: billLines,
-          totalAmount,
+          items: netLines,
+          totalAmount: payableAmount,
           discount: totalSaved,
           taxAmount,
           payableAmount
@@ -675,8 +783,8 @@ function BillingSection({ products = [], cart = [], setCart }) {
       setCompletedInvoice({
         invoiceNumber: finalizedInvoiceNumber,
         customer: selectedCustomer,
-        cart: billLines, // receipt gets the split lines
-        totalAmount,
+        cart: netLines, // receipt gets the split lines
+        totalAmount: payableAmount,
         discount: safeDiscount,
         couponDiscount: totalCouponDiscount,
         couponCode: appliedCoupon?.code ?? null,
@@ -733,335 +841,413 @@ function BillingSection({ products = [], cart = [], setCart }) {
     focusSearchInput();
   };
 
+  const paymentBlocked =
+    !invoiceNumber || cart.length === 0 || (appliedCoupon?.requiresOtp && !appliedCoupon?.verified);
+
+  // ── F5 opens Payment (and no longer reloads the page, which would lose the cart) ──
+  const openPaymentRef = useRef(() => {});
+  openPaymentRef.current = () => {
+    const anotherWindowOpen =
+      isCustomerWindowOpen || isQuotationListOpen || completedInvoice || document.querySelector('.pdt-overlay');
+    if (!paymentBlocked && !anotherWindowOpen) setIsPaymentWindowOpen(true);
+  };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'F5' || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openPaymentRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // ── Remove one product (all of its offer lines) ──
+  const removeItem = (id) => setCart((prevCart) => prevCart.filter((i) => i.id !== id));
+
+  // Manual discount and recorded payments are keyed by invoice number, and the same
+  // number is handed out again until a sale completes, so they must be cleared too.
+  const forgetInvoiceAmounts = () => {
+    const drop = (prev) => {
+      const next = { ...prev };
+      delete next[invoiceNumber];
+      return next;
+    };
+    setDiscountByInvoice(drop);
+    setPaymentsByInvoice(drop);
+  };
+
+  // Empties the items, keeps the customer
+  const handleClearBill = () => {
+    if (!window.confirm('Remove all items from this bill?')) return;
+    setCart([]);
+    forgetInvoiceAmounts();
+    focusSearchInput();
+  };
+
+  // Abandons the whole bill (saved quotations are kept)
+  const handleCancelBill = () => {
+    if (!window.confirm('Cancel this bill? The customer and all items will be removed.')) return;
+    forgetInvoiceAmounts();
+    handleCloseReceipt();
+    setCouponCode('');
+    setTransactionError('');
+  };
+
+  // ── Display-only figures ──
+  const gstRates = [...new Set(billLines.map((l) => Number(l.cgst) || 0))];
+  const rateLabel = gstRates.length === 1 ? ` (${gstRates[0]}%)` : '';
+  const money = (n) =>
+    `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   return (
-    <aside className="billing-sidebar bs-sidebar">
+    <aside className="billing-sidebar bs-sidebar" style={{ '--bs-alpha': panelOpacity / 100 }}>
 
       {toast && (
         <div className="bs-offer-toast" onClick={() => setToast('')}>💡 {toast}</div>
       )}
 
-      <div className="bs-top-actions">
-        <button className="bs-secondary-button" onClick={() => setIsCustomerWindowOpen(true)}>
-          Add Customer
-        </button>
-        {isCustomerWindowOpen && (
-          <AddCustomer onClose={() => setIsCustomerWindowOpen(false)} onCustomerAdded={handleCustomerAdded} />
-        )}
-        <button className="bs-secondary-button" onClick={() => setIsQuotationListOpen(true)}>
-          Quotations
-        </button>
-        {isQuotationListOpen && (
-          <Quotation onClose={() => setIsQuotationListOpen(false)} onLoadQuotation={handleLoadQuotation} />
-        )}
-      </div>
+      <div className="bs-card">
+        <header className="bs-header">
+          <div className="bs-title">
+            <ShoppingCart size={22} />
+            <div>
+              <h2>Current Bill</h2>
+              <span>{invoiceNumber ? `Invoice #${invoiceNumber}` : 'No customer added yet'}</span>
+            </div>
+          </div>
+          <div className="bs-header-actions">
+            <button className="bs-header-button" onClick={() => setIsCustomerWindowOpen(true)}>
+              <UserPlus size={15} /> Add Customer
+            </button>
+            <button
+              className="bs-header-button"
+              onClick={handleClearBill}
+              disabled={cart.length === 0 || amountPaid > 0}
+              title={amountPaid > 0 ? 'Remove the recorded payments first' : 'Remove all items'}
+            >
+              <Trash2 size={15} /> Clear Bill
+            </button>
+          </div>
+        </header>
 
-      <div className="bs-coupon-container" style={{ marginBottom: 12 }}>
-        <h3 className="bs-section-title">Save Cart Value</h3>
-        <div className="bs-coupon-row">
-          <input
-            type="tel"
-            inputMode="numeric"
-            placeholder="Phone number"
-            value={cartPhone}
-            onChange={(e) => setCartPhone(e.target.value)}
-            className="bs-coupon-input"
-            disabled={isSavingCart}
-          />
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            placeholder="Cart amount"
-            value={cartAmount}
-            onChange={(e) => setCartAmount(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSaveCartValue(); }}
-            className="bs-coupon-input"
-            disabled={isSavingCart}
-          />
-          <button className="bs-coupon-apply-button" onClick={handleSaveCartValue} disabled={isSavingCart}>
-            {isSavingCart ? 'Saving...' : 'Save'}
-          </button>
-        </div>
-        {cartSaveMsg && (
-          <p className={cartSaveMsg.ok ? '' : 'bs-error-text'} style={cartSaveMsg.ok ? { color: '#198754' } : undefined}>
-            {cartSaveMsg.text}
-          </p>
-        )}
-      </div>
+        <div className="bs-body">
+          {selectedCustomer && (
+            <div className="bs-customer-info">
+              <span className="bs-customer-name">{selectedCustomer.customerName ?? selectedCustomer.name}</span>
+              <span className="bs-customer-number">{selectedCustomer.mobileNumber ?? selectedCustomer.phoneNumber}</span>
+              <span className="bs-customer-wallet">
+                Wallet: ₹{Number(selectedCustomer.currentBalance ?? selectedCustomer.walletValue ?? 0).toFixed(2)}
+              </span>
+            </div>
+          )}
 
-      {selectedCustomer && (
-        <div className="bs-customer-info">
-          <span className="bs-customer-name">{selectedCustomer.customerName ?? selectedCustomer.name}</span>
-          <span className="bs-customer-number">{selectedCustomer.mobileNumber ?? selectedCustomer.phoneNumber}</span>
-          <span className="bs-customer-wallet">
-            Wallet: ₹{Number(selectedCustomer.currentBalance ?? selectedCustomer.walletValue ?? 0).toFixed(2)}
-          </span>
-        </div>
-      )}
+          <div className="bs-search-wrapper">
+            <Search size={16} className="bs-search-icon" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder="Search to add item..."
+              value={itemSearchTerm}
+              onChange={(e) => setItemSearchTerm(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              className="bs-search-input"
+            />
+            {searchResults.length > 0 && (
+              <ul className="bs-dropdown">
+                {searchResults.map((product) => (
+                  <li
+                    key={product.id}
+                    onClick={() => handleAddFromSearch(product)}
+                    className={`bs-dropdown-item${isOutOfStock(product) ? ' bs-dropdown-item--out' : ''}`}
+                  >
+                    <div className="bs-dropdown-item-info">
+                      <span>{product.productName}</span>
+                      <span className="bs-dropdown-barcode">Barcode: {product.barcode}</span>
+                      {isOutOfStock(product) && <span className="bs-stock-out">Out of stock</span>}
+                      {offersForProduct({ ...product, subCategoryId: resolveSubCat(product), groupIds: resolveGroupIds(product) }, offers).map((o) => (
+                        <span key={o.id} className="bs-offer-badge">🏷 {o.name}</span>
+                      ))}
+                    </div>
+                    <strong>₹{Number(product.retailSalePrice).toFixed(2)}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-      <div className="bs-search-wrapper">
-        <input
-          ref={searchInputRef}
-          type="text"
-          placeholder="Search to add item..."
-          value={itemSearchTerm}
-          onChange={(e) => setItemSearchTerm(e.target.value)}
-          onKeyDown={handleSearchKeyDown}
-          className="bs-search-input"
-        />
-        {searchResults.length > 0 && (
-          <ul className="bs-dropdown">
-            {searchResults.map((product) => (
-              <li
-                key={product.id}
-                onClick={() => handleAddFromSearch(product)}
-                className="bs-dropdown-item"
-                style={isOutOfStock(product) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+          <div className="bs-items" ref={itemsRef}>
+            <table className="bs-table">
+              <thead>
+                <tr>
+                  <th className="bs-col-no">#</th>
+                  <th>Product</th>
+                  <th className="bs-center">Qty</th>
+                  <th className="bs-right">Rate</th>
+                  <th className="bs-right">Discount</th>
+                  <th className="bs-right">Amount</th>
+                  <th className="bs-col-remove" aria-label="Remove"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {netLines.map((product, index) => {
+                  const mrp = Number(product.mrp) || product.price;
+                  const itemDiscount = Math.max(mrp - product.price, 0) * product.quantity;
+                  const saleValue = product.price * product.quantity;
+                  const isLatest = product.id === latest.id;
+                  return (
+                    <tr key={isLatest ? `${product.key}-${latest.tick}` : product.key} className={isLatest ? 'bs-row--latest' : undefined}>
+                      <td className="bs-col-no">{index + 1}</td>
+                      <td>
+                        <span className="bs-product-name">{product.name}</span>
+                        <span className="bs-product-barcode">SKU: {product.barcode}</span>
+                        {product.offerName && <span className="bs-offer-badge">🏷 {product.offerName}</span>}
+                      </td>
+                      <td>
+                        <div className="bs-quantity-controls">
+                          <button onClick={() => decreaseCount(product.id)} className="bs-qty-button" aria-label={`Decrease ${product.name}`}>
+                            <Minus size={13} />
+                          </button>
+                          <span className="bs-quantity-text">{product.quantity}</span>
+                          <button onClick={() => increaseCount(product.id)} className="bs-qty-button" aria-label={`Increase ${product.name}`}>
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                      </td>
+                      <td className="bs-right">₹{mrp.toFixed(2)}</td>
+                      <td className="bs-right"><span className="bs-chip">₹{itemDiscount.toFixed(2)}</span></td>
+                      <td className="bs-right bs-amount">₹{saleValue.toFixed(2)}</td>
+                      <td className="bs-col-remove">
+                        <button onClick={() => removeItem(product.id)} className="bs-remove-button" aria-label={`Remove ${product.name}`}>
+                          <X size={13} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {billLines.length === 0 && <p className="bs-empty-text">Cart is empty.</p>}
+          </div>
+
+          {(groupedApplications.length > 0 || visibleReminders.length > 0) && (
+            <div className="bs-offers-panel">
+              <button
+                type="button"
+                className="bs-offers-toggle"
+                onClick={() => setOffersOpen((o) => !o)}
+                aria-expanded={offersOpen}
               >
-                <div className="bs-dropdown-item-info">
-                  <span>{product.productName}</span>
-                  <span className="bs-dropdown-barcode">Barcode: {product.barcode}</span>
-                  {isOutOfStock(product) && (
-                    <span style={{ color: '#dc3545', fontSize: '0.75rem' }}>Out of stock</span>
-                  )}
-                  {offersForProduct({ ...product, subCategoryId: resolveSubCat(product), groupIds: resolveGroupIds(product) }, offers).map((o) => (
-                    <span key={o.id} className="bs-offer-badge">🏷 {o.name}</span>
+                <span>
+                  Offers
+                  {groupedApplications.length > 0 &&
+                    ` · ${groupedApplications.length} applied · saved ₹${totalOfferSavings.toFixed(2)}`}
+                  {visibleReminders.length > 0 && ` · 💡 ${visibleReminders.length}`}
+                </span>
+                <span>{offersOpen ? '▲' : '▼'}</span>
+              </button>
+
+              {offersOpen && (
+                <div className="bs-offers-list">
+                  {groupedApplications.map((g) => {
+                    const overridden = overriddenOfferIds.includes(g.offer.id);
+                    return (
+                      <p key={g.offer.id} className={overridden ? 'bs-offer-replaced' : 'bs-offer-applied'}>
+                        {overridden
+                          ? `↪ ${g.offer.name} replaced by coupon (not combinable)`
+                          : `✓ ${g.offer.name}${g.count > 1 ? ` ×${g.count}` : ''}: saved ₹${g.saved.toFixed(2)}${
+                              appliedCoupon && g.offer.immuneToCoupon ? ' (coupon stacked on top)' : ''
+                            }`}
+                      </p>
+                    );
+                  })}
+
+                  {visibleReminders.map((r) => (
+                    <div key={r.id} className="bs-reminder">
+                      <span>💡 {r.message}</span>
+                      <button
+                        onClick={() => setDismissedReminders((p) => new Set(p).add(r.id))}
+                        aria-label="Dismiss reminder"
+                      >✕</button>
+                    </div>
                   ))}
                 </div>
-                <strong>₹{Number(product.retailSalePrice).toFixed(2)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="bs-products-container">
-        <h3 className="bs-section-title">
-          {invoiceNumber ? `Invoice #${invoiceNumber}` : 'No customer added yet'}
-        </h3>
-        {billLines.length === 0 && <p className="bs-empty-text">Cart is empty.</p>}
-        {billLines.map((product) => {
-          const mrp = Number(product.mrp) || product.price;
-          const itemDiscount = Math.max(mrp - product.price, 0) * product.quantity;
-          const saleValue = product.price * product.quantity;
-          const isLatest = product.id === cart[cart.length - 1]?.id;
-          return (
-            <div
-              key={product.key}
-              className={`bs-product-row${isLatest ? ' bs-product-row--latest' : ''}`}
-            >
-              <div className="bs-product-main">
-                <span className="bs-product-name">{product.name}</span>
-                <span className="bs-product-barcode">Barcode: {product.barcode}</span>
-                {product.offerName && (
-                  <span className="bs-offer-badge">🏷 {product.offerName}</span>
-                )}
-              </div>
-              <div className="bs-product-columns">
-                <div className="bs-product-col">
-                  <span className="bs-col-label">Qty</span>
-                  <div className="bs-quantity-controls">
-                    <button onClick={() => decreaseCount(product.id)} className="bs-icon-button">-</button>
-                    <span className="bs-quantity-text">{product.quantity}</span>
-                    <button onClick={() => increaseCount(product.id)} className="bs-icon-button">+</button>
-                  </div>
-                </div>
-                <div className="bs-product-col">
-                  <span className="bs-col-label">MRP</span>
-                  <span className="bs-col-value">₹{mrp.toFixed(2)}</span>
-                </div>
-                <div className="bs-product-col">
-                  <span className="bs-col-label">Discount</span>
-                  <span className="bs-col-value">₹{itemDiscount.toFixed(2)}</span>
-                </div>
-                <div className="bs-product-col">
-                  <span className="bs-col-label">Sale Value</span>
-                  <span className="bs-col-value bs-col-value--strong">₹{saleValue.toFixed(2)}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {(groupedApplications.length > 0 || visibleReminders.length > 0) && (
-        <div className="bs-offers-panel">
-          <button
-            type="button"
-            onClick={() => setOffersOpen((o) => !o)}
-            aria-expanded={offersOpen}
-            style={{
-              width: '100%',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '6px 8px',
-              background: '#f3f4f6',
-              border: '1px solid #e5e7eb',
-              borderRadius: 6,
-              fontWeight: 600,
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <span>
-              Offers
-              {groupedApplications.length > 0 &&
-                ` · ${groupedApplications.length} applied · saved ₹${totalOfferSavings.toFixed(2)}`}
-              {visibleReminders.length > 0 && ` · 💡 ${visibleReminders.length}`}
-            </span>
-            <span>{offersOpen ? '▲' : '▼'}</span>
-          </button>
-
-          {offersOpen && (
-            <div style={{ maxHeight: 120, overflowY: 'auto', padding: '4px 8px' }}>
-              {groupedApplications.map((g) => {
-                const overridden = overriddenOfferIds.includes(g.offer.id);
-                return (
-                  <p key={g.offer.id} style={{ color: overridden ? '#6b7280' : '#198754', margin: '2px 0' }}>
-                    {overridden
-                      ? `↪ ${g.offer.name} replaced by coupon (not combinable)`
-                      : `✓ ${g.offer.name}${g.count > 1 ? ` ×${g.count}` : ''}: saved ₹${g.saved.toFixed(2)}${
-                          appliedCoupon && g.offer.immuneToCoupon ? ' (coupon stacked on top)' : ''
-                        }`}
-                  </p>
-                );
-              })}
-
-              {visibleReminders.map((r) => (
-                <div key={r.id} style={{ color: '#b45309', margin: '4px 0', display: 'flex', gap: 8 }}>
-                  <span style={{ flex: 1 }}>💡 {r.message}</span>
-                  <button
-                    onClick={() => setDismissedReminders((p) => new Set(p).add(r.id))}
-                    style={{ border: 'none', background: 'none', cursor: 'pointer' }}
-                    aria-label="Dismiss reminder"
-                  >✕</button>
-                </div>
-              ))}
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      <div className="bs-coupon-summary-row">
-        <div className="bs-coupon-container">
-          <h3 className="bs-section-title">Coupon Code</h3>
-          {appliedCoupon ? (
-            appliedCoupon.requiresOtp && !appliedCoupon.verified ? (
-              <div className="bs-coupon-otp-row">
-                <span className="bs-coupon-applied-text">
-                  "{appliedCoupon.code}" — OTP sent to the customer, verify to apply ₹{totalCouponDiscount.toFixed(2)} off
-                </span>
+          <div className="bs-extras">
+            <div className="bs-extra">
+              <span className="bs-extra-label">Coupon Code</span>
+              {appliedCoupon ? (
+                appliedCoupon.requiresOtp && !appliedCoupon.verified ? (
+                  <div className="bs-coupon-row bs-coupon-row--wrap">
+                    <span className="bs-coupon-applied-text">
+                      "{appliedCoupon.code}" — OTP sent to the customer, verify to apply ₹{totalCouponDiscount.toFixed(2)} off
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Enter OTP"
+                      value={otpValue}
+                      onChange={(e) => setOtpValue(e.target.value)}
+                      className="bs-field"
+                      disabled={isVerifyingOtp}
+                    />
+                    <button className="bs-small-button" onClick={handleVerifyOtp} disabled={isVerifyingOtp}>
+                      {isVerifyingOtp ? 'Verifying...' : 'Verify OTP'}
+                    </button>
+                    <button className="bs-link-button" onClick={handleRemoveCoupon}>Remove</button>
+                    {otpError && <p className="bs-error-text">{otpError}</p>}
+                  </div>
+                ) : (
+                  <div className="bs-coupon-applied-row">
+                    <span className="bs-coupon-applied-text">
+                      "{appliedCoupon.code}" applied — ₹{totalCouponDiscount.toFixed(2)} off
+                    </span>
+                    <button className="bs-link-button" onClick={handleRemoveCoupon}>Remove</button>
+                  </div>
+                )
+              ) : (
+                <div className="bs-coupon-row">
+                  <input
+                    type="text"
+                    placeholder="Enter coupon code"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value)}
+                    className="bs-field"
+                    disabled={isApplyingCoupon}
+                  />
+                  <button
+                    className="bs-small-button"
+                    onClick={handleApplyCoupon}
+                    disabled={isApplyingCoupon || !invoiceNumber}
+                  >
+                    {isApplyingCoupon ? 'Applying...' : 'Apply'}
+                  </button>
+                </div>
+              )}
+              {couponError && <p className="bs-error-text">{couponError}</p>}
+            </div>
+
+            <div className="bs-extra">
+              <span className="bs-extra-label">Save Cart Value</span>
+              <div className="bs-coupon-row">
                 <input
-                  type="text"
+                  type="tel"
                   inputMode="numeric"
-                  placeholder="Enter OTP"
-                  value={otpValue}
-                  onChange={(e) => setOtpValue(e.target.value)}
-                  className="bs-coupon-input"
-                  disabled={isVerifyingOtp}
+                  placeholder="Phone number"
+                  value={cartPhone}
+                  onChange={(e) => setCartPhone(e.target.value)}
+                  className="bs-field"
+                  disabled={isSavingCart}
                 />
-                <button className="bs-coupon-apply-button" onClick={handleVerifyOtp} disabled={isVerifyingOtp}>
-                  {isVerifyingOtp ? 'Verifying...' : 'Verify OTP'}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  placeholder="Amount"
+                  value={cartAmount}
+                  onChange={(e) => setCartAmount(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleSaveCartValue(); }}
+                  className="bs-field bs-field--amount"
+                  disabled={isSavingCart}
+                />
+                <button className="bs-small-button" onClick={handleSaveCartValue} disabled={isSavingCart}>
+                  {isSavingCart ? 'Saving...' : 'Save'}
                 </button>
-                <button className="bs-coupon-remove-button" onClick={handleRemoveCoupon}>Remove</button>
-                {otpError && <p className="bs-error-text">{otpError}</p>}
               </div>
-            ) : (
-              <div className="bs-coupon-applied-row">
-                <span className="bs-coupon-applied-text">
-                  "{appliedCoupon.code}" applied — ₹{totalCouponDiscount.toFixed(2)} off
-                </span>
-                <button className="bs-coupon-remove-button" onClick={handleRemoveCoupon}>Remove</button>
+              {cartSaveMsg && (
+                <p className={cartSaveMsg.ok ? 'bs-success-text' : 'bs-error-text'}>{cartSaveMsg.text}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="bs-summary">
+            <div className="bs-summary-row">
+              <label htmlFor="bs-discount">Discount (shared across items)</label>
+              <div className="bs-discount-box">
+                <input
+                  id="bs-discount"
+                  type="number"
+                  min="0"
+                  max={totalAmount}
+                  value={discount}
+                  onChange={(e) => handleDiscountChange(e.target.value)}
+                  className="bs-discount-input"
+                />
+                <span>₹</span>
               </div>
-            )
-          ) : (
-            <div className="bs-coupon-row">
-              <input
-                type="text"
-                placeholder="Enter coupon code"
-                value={couponCode}
-                onChange={(e) => setCouponCode(e.target.value)}
-                className="bs-coupon-input"
-                disabled={isApplyingCoupon}
-              />
+              <span className="bs-discount-value">- {money(safeDiscount)}</span>
+            </div>
+            <div className="bs-summary-row">
+              <span>Taxable Amount</span>
+              <strong>{money(taxableAmount)}</strong>
+            </div>
+            <div className="bs-summary-row">
+              <span>CGST{rateLabel}</span>
+              <span>{money(taxAmount / 2)}</span>
+            </div>
+            <div className="bs-summary-row">
+              <span>SGST{rateLabel}</span>
+              <span>{money(taxAmount / 2)}</span>
+            </div>
+            {totalCouponDiscount > 0 && (
+              <div className="bs-summary-row bs-summary-row--saving">
+                <span>Coupon Discount (included above)</span>
+                <span>{money(totalCouponDiscount)}</span>
+              </div>
+            )}
+            {amountPaid > 0 && (
+              <div className="bs-summary-row">
+                <span>Paid So Far</span>
+                <span>₹{amountPaid.toFixed(2)} / ₹{payableAmount.toFixed(2)}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="bs-total">
+            <span>Total Amount</span>
+            <strong>{money(payableAmount)}</strong>
+          </div>
+
+          <div className="bs-bottom-actions">
+            {transactionError && <p className="bs-error-text">{transactionError}</p>}
+            {postSaleWarning && <p className="bs-error-text bs-post-sale-warning">{postSaleWarning}</p>}
+            <div className="bs-action-row">
+              <button className="bs-action bs-action--list" onClick={() => setIsQuotationListOpen(true)}>
+                <FileText size={18} /> Quotations
+              </button>
+              <button className="bs-action bs-action--save" onClick={handleSaveQuotation} disabled={!invoiceNumber}>
+                <Save size={18} /> Save Quotation
+              </button>
               <button
-                className="bs-coupon-apply-button"
-                onClick={handleApplyCoupon}
-                disabled={isApplyingCoupon || !invoiceNumber}
+                className="bs-action bs-action--cancel"
+                onClick={handleCancelBill}
+                disabled={!invoiceNumber || amountPaid > 0 || isSubmittingTransaction}
+                title={amountPaid > 0 ? 'Remove the recorded payments first' : 'Cancel this bill'}
               >
-                {isApplyingCoupon ? 'Applying...' : 'Apply'}
+                <Trash2 size={18} /> Cancel
               </button>
             </div>
-          )}
-          {couponError && <p className="bs-error-text">{couponError}</p>}
-        </div>
-
-        <div className="bs-summary-container">
-          <h3 className="bs-section-title">Bill Summary</h3>
-          <div className="bs-summary-row">
-            <span>Taxable Amount:</span>
-            <span>₹{taxableAmount.toFixed(2)}</span>
+            {/* Offers and reminders never disable this button */}
+            <button
+              className="bs-pay-button"
+              onClick={() => setIsPaymentWindowOpen(true)}
+              disabled={paymentBlocked}
+            >
+              <CreditCard size={20} /> Collect Payment (F5)
+            </button>
           </div>
-
-          <div className="bs-summary-row">
-            <span>Discount:</span>
-            <input
-              type="number"
-              min="0"
-              max={totalAmount}
-              value={discount}
-              onChange={(e) => handleDiscountChange(e.target.value)}
-              className="bs-discount-input"
-            />
-          </div>
-
-          {totalCouponDiscount > 0 && (
-            <div className="bs-summary-row">
-              <span>Coupon Discount:</span>
-              <span>-₹{totalCouponDiscount.toFixed(2)}</span>
-            </div>
-          )}
-
-          <div className="bs-summary-row">
-            <span>Tax Amount:</span>
-            <span>₹{taxAmount.toFixed(2)}</span>
-          </div>
-
-          <div className="bs-summary-total">
-            <span>Payable Amount:</span>
-            <span>₹{payableAmount.toFixed(2)}</span>
-          </div>
-
-          {amountPaid > 0 && (
-            <div className="bs-summary-row">
-              <span>Paid So Far:</span>
-              <span>₹{amountPaid.toFixed(2)} / ₹{payableAmount.toFixed(2)}</span>
-            </div>
-          )}
-
-          {transactionError && <p className="bs-error-text">{transactionError}</p>}
         </div>
       </div>
 
-      <div className="bs-bottom-actions">
-        {/* Offers and reminders never disable this button */}
-        <button
-          className="bs-primary-button bs-primary-button--payment"
-          onClick={() => setIsPaymentWindowOpen(true)}
-          disabled={!invoiceNumber || cart.length === 0 || (appliedCoupon?.requiresOtp && !appliedCoupon?.verified)}
-        >
-          Payment
-        </button>
-        <button
-          className="bs-primary-button bs-primary-button--quotation"
-          onClick={handleSaveQuotation}
-          disabled={!invoiceNumber}
-        >
-          Quotation
-        </button>
-      </div>
+      {isCustomerWindowOpen && (
+          <AddCustomer onClose={() => setIsCustomerWindowOpen(false)} onCustomerAdded={handleCustomerAdded} />
+        )}
+
+      {isQuotationListOpen && (
+          <Quotation onClose={() => setIsQuotationListOpen(false)} onLoadQuotation={handleLoadQuotation} />
+        )}
 
       {isPaymentWindowOpen && (
         <Payment
@@ -1082,10 +1268,6 @@ function BillingSection({ products = [], cart = [], setCart }) {
 
       {completedInvoice && (
         <InvoiceBill invoice={completedInvoice} onClose={handleCloseReceipt} />
-      )}
-
-      {postSaleWarning && (
-        <p className="bs-error-text bs-post-sale-warning">{postSaleWarning}</p>
       )}
 
     </aside>

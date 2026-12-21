@@ -1,431 +1,336 @@
-/* Extracted from BillingSection.jsx's inline `styles` object.
-   Class names follow the original style key, kebab-cased and prefixed
-   with `bs-` (BillingSection) to avoid clashing with other components'
-   classes. Three buttons that previously got a per-button color override
-   via `{...styles.primaryButton, backgroundColor: '...'}` are now
-   `bs-primary-button` plus a modifier class (`--payment`, `--quotation`,
-   `--return`) instead of inline overrides. */
+/* BillingSection: all classes are prefixed `bs-`.
+   --bs-alpha (set from the transparency slider) fades only the backgrounds,
+   so text and buttons stay fully readable. */
 
 .bs-sidebar {
-  width: 30%;
-  min-width: 300px;
+  --bs-alpha: 1;
+  --bs-navy: #1e2a55;
+  --bs-indigo: #4f46d8;
+  --bs-line: rgba(30, 42, 85, 0.12);
+  --bs-surface: rgba(255, 255, 255, var(--bs-alpha));
+  --bs-soft: rgba(241, 243, 251, var(--bs-alpha));
+  width: 100%;
   height: 100vh;
-  position: fixed;
-  right: 0;
-  top: 0;
-  background-color: #f8f9fa;
-  border-left: 1px solid #ddd;
   display: flex;
   flex-direction: column;
-  padding: 20px;
-  box-sizing: border-box;
-  box-shadow: -2px 0 5px rgba(0, 0, 0, 0.05);
-  z-index: 100;
-}
-
-.bs-error-text {
-  color: #dc3545;
-  font-size: 0.85rem;
-  margin: 8px 0 0 0;
-}
-
-.bs-discount-input {
-  width: 70px;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  text-align: right;
-  box-sizing: border-box;
-}
-
-.bs-top-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 15px;
-  flex-shrink: 0;
-}
-
-.bs-secondary-button {
-  flex: 1;
   padding: 10px;
-  background-color: #fff;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
+  box-sizing: border-box;
+  /* backdrop that shows through when the panel is made transparent */
+  background:
+    radial-gradient(circle at 0% 15%, #8b7cf6 0, transparent 45%),
+    radial-gradient(circle at 100% 55%, #5eb8f2 0, transparent 45%),
+    radial-gradient(circle at 20% 100%, #4ade9a 0, transparent 40%),
+    #dfe3f6;
 }
+
+.bs-card,
+.bs-card * { box-sizing: border-box; }
+
+.bs-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 3px solid rgba(30, 42, 85, var(--bs-alpha));
+  border-radius: 16px;
+  overflow: hidden;
+  color: #1b2140;
+  font-size: 0.85rem;
+  box-shadow: 0 8px 24px rgba(30, 42, 85, 0.18);
+}
+
+/* ── Header ── */
+.bs-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(30, 42, 85, var(--bs-alpha));
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(10, 16, 40, 0.5);
+}
+.bs-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bs-title h2 { margin: 0; font-size: 1.15rem; line-height: 1.2; color: #fff; }
+.bs-title span { font-size: 0.72rem; opacity: 0.85; overflow-wrap: anywhere; }
+.bs-header-actions { display: flex; gap: 6px; }
+.bs-header-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bs-header-button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.24); }
+.bs-header-button--icon { padding: 7px 9px; }
+.bs-opacity { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 0.78rem; }
+.bs-opacity input { flex: 1; accent-color: #a5b4fc; }
+.bs-opacity strong { min-width: 34px; text-align: right; }
+
+/* ── Body ── */
+.bs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto; /* only scrolls on very short screens */
+  background: var(--bs-surface);
+}
+.bs-body > * { flex-shrink: 0; }
 
 .bs-customer-info {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  background-color: #fff;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  padding: 10px 12px;
-  margin-bottom: 15px;
-  font-size: 0.85rem;
-  flex-shrink: 0;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  background: var(--bs-soft);
+  border-bottom: 1px solid var(--bs-line);
 }
+.bs-customer-name { font-weight: 700; }
+.bs-customer-number { color: #4b5270; }
+.bs-customer-wallet { font-weight: 700; color: #15803d; }
 
-.bs-customer-name {
-  font-weight: bold;
-}
-
-.bs-customer-number {
-  color: #555;
-}
-
-.bs-customer-wallet {
-  font-weight: bold;
-  color: #28a745;
-}
-
-.bs-search-wrapper {
-  position: relative;
-  margin-bottom: 20px;
-  flex-shrink: 0;
-}
-
+/* ── Search ── */
+.bs-search-wrapper { position: relative; margin: 8px 10px; }
+.bs-search-icon { position: absolute; left: 11px; top: 11px; color: #6b7291; pointer-events: none; }
 .bs-search-input {
   width: 100%;
-  padding: 10px 15px;
-  border-radius: 6px;
-  border: 1px solid #aaa;
-  font-size: 15px;
-  box-sizing: border-box;
-  outline: none;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid #c3c8de;
+  border-radius: 9px;
+  background: var(--bs-surface);
+  font-size: 0.92rem;
 }
-
 .bs-dropdown {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background-color: #fff;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  max-height: 200px;
+  max-height: 240px;
   overflow-y: auto;
-  margin: 5px 0 0 0;
+  margin: 0;
   padding: 0;
-  list-style-type: none;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  list-style: none;
+  background: #fff;
+  border: 1px solid #c3c8de;
+  border-radius: 9px;
+  box-shadow: 0 10px 24px rgba(30, 42, 85, 0.2);
   z-index: 10;
 }
-
 .bs-dropdown-item {
-  padding: 10px 15px;
-  cursor: pointer;
-  border-bottom: 1px solid #eee;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: #fff;
-}
-
-.bs-dropdown-item-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bs-dropdown-barcode {
-  font-size: 0.75rem;
-  color: #888;
-}
-
-/* ── Scrollable cart area ──
-   flex: 1 alone isn't enough here: a flex item's default min-height
-   is "auto", which means it refuses to shrink below its own content's
-   natural height even when flex: 1 says it should. That let a long
-   cart grow the whole sidebar past 100vh instead of scrolling inside
-   itself, pushing Bill Summary and the Payment/Quotation/Return
-   buttons below the fold. min-height: 0 overrides that default so
-   this panel actually shrinks to fit and scrolls internally, keeping
-   everything below it always on-screen. */
-.bs-products-container {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  margin-bottom: 20px;
-}
-
-.bs-section-title {
-  margin: 0 0 10px 0;
-  font-size: 1.1rem;
-  border-bottom: 2px solid #ddd;
-  padding-bottom: 5px;
-}
-
-.bs-empty-text {
-  color: #888;
-  font-style: italic;
-}
-
-/* ── Cart item row: product name + barcode on top, then a 4-column
-   strip of Qty / MRP / Discount / Sale Value underneath. ── */
-.bs-product-row {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  background-color: #fff;
-  border-radius: 6px;
-  border: 1px solid #eee;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
-}
-
-/* ── Highlight the most recently added/updated line item ── */
-.bs-product-row--latest {
-  border-color: #16a34a;
-  background-color: #f0fdf4;
-  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
-}
-
-.bs-product-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bs-product-name {
-  font-weight: bold;
-  font-size: 0.95rem;
-  color: #222;
-}
-
-.bs-product-barcode {
-  font-size: 0.78rem;
-  color: #888;
-}
-
-.bs-product-columns {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed #e5e5e5;
-}
-
-.bs-product-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-}
-
-.bs-col-label {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: #999;
-}
-
-.bs-col-value {
-  font-size: 0.88rem;
-  color: #333;
-}
-
-.bs-col-value--strong {
-  font-weight: bold;
-  color: #16a34a;
-}
-
-.bs-quantity-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.bs-icon-button {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid #ccc;
-  background-color: #fff;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--bs-line);
   cursor: pointer;
-  font-size: 0.9rem;
-  display: flex;
+}
+.bs-dropdown-item:hover { background: #eef0fd; }
+.bs-dropdown-item--out { opacity: 0.5; cursor: not-allowed; }
+.bs-dropdown-item-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.bs-dropdown-barcode { font-size: 0.72rem; color: #6b7291; }
+.bs-stock-out { font-size: 0.72rem; color: #dc2626; }
+
+/* ── Item table ── */
+.bs-body > .bs-items {
+  flex: 1 0 150px; /* takes the spare height, never less than about two rows */
+  height: 0;
+  overflow: auto;
+}
+.bs-table { width: 100%; border-collapse: collapse; }
+.bs-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 6px;
+  background: rgba(232, 235, 248, var(--bs-alpha));
+  color: var(--bs-navy);
+  font-size: 0.76rem;
+  text-align: left;
+}
+.bs-table td { padding: 8px 6px; border-bottom: 1px solid var(--bs-line); vertical-align: middle; }
+.bs-table .bs-right { text-align: right; white-space: nowrap; }
+.bs-table .bs-center { text-align: center; }
+.bs-table .bs-col-no { width: 28px; padding-left: 10px; }
+.bs-table .bs-col-remove { width: 32px; padding-right: 8px; }
+.bs-row--latest { background: rgba(220, 252, 231, var(--bs-alpha)); }
+.bs-row--latest .bs-col-no { box-shadow: inset 3px 0 0 #16a34a; }
+.bs-product-name { display: block; font-weight: 700; }
+.bs-product-barcode { display: block; font-size: 0.7rem; color: #6b7291; }
+.bs-amount { font-weight: 700; }
+.bs-chip {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid #d5d9f0;
+  border-radius: 6px;
+  background: var(--bs-soft);
+  font-size: 0.78rem;
+}
+.bs-quantity-controls { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.bs-qty-button,
+.bs-remove-button {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-}
-
-.bs-quantity-text {
-  font-weight: bold;
-  min-width: 16px;
-  text-align: center;
-  font-size: 0.88rem;
-}
-
-/* ── Row holding Coupon Code (left) and Bill Summary (right) side by side,
-   each taking up half the available width. ── */
-.bs-coupon-summary-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 15px;
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.bs-coupon-summary-row > .bs-coupon-container,
-.bs-coupon-summary-row > .bs-summary-container {
-  flex: 1 1 0;
-  min-width: 0;
-  margin-bottom: 0;
-  box-sizing: border-box;
-}
-
-/* ── Coupon code section ── */
-.bs-coupon-container {
-  background-color: #fff;
-  padding: 10px 15px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #d5d9f0;
   border-radius: 6px;
-  border: 1px solid #ddd;
-  margin-bottom: 12px;
-  flex-shrink: 0;
+  background: var(--bs-soft);
+  color: var(--bs-navy);
+  cursor: pointer;
 }
+.bs-remove-button { border-color: transparent; background: #ffe4e6; color: #e11d48; }
+.bs-quantity-text { min-width: 20px; text-align: center; font-weight: 700; }
+.bs-empty-text { margin: 0; padding: 24px; text-align: center; color: #6b7291; }
 
-.bs-coupon-row {
+/* ── Offers ── */
+.bs-offer-toast {
+  position: fixed; bottom: 20px; right: 20px; max-width: 340px;
+  background: #fff7ed; border: 1px solid #f59e0b; color: #92400e;
+  padding: 10px 14px; border-radius: 6px; z-index: 9000; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+.bs-offer-badge {
+  display: inline-block; margin-top: 2px; padding: 1px 6px;
+  border-radius: 4px; background: #ecfdf5; color: #047857; font-size: 0.68rem;
+}
+.bs-offers-panel { padding: 4px 10px; }
+.bs-offers-toggle {
+  display: flex; justify-content: space-between; align-items: center;
+  width: 100%; padding: 6px 10px;
+  border: 1px solid #d5d9f0; border-radius: 8px; background: var(--bs-soft);
+  font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.bs-offers-list { max-height: 96px; overflow-y: auto; padding: 4px 8px; }
+.bs-offers-list p { margin: 2px 0; }
+.bs-offer-applied { color: #15803d; }
+.bs-offer-replaced { color: #6b7280; }
+.bs-reminder { display: flex; gap: 8px; margin: 4px 0; color: #b45309; }
+.bs-reminder span { flex: 1; }
+.bs-reminder button { border: 0; background: none; cursor: pointer; }
+
+/* ── Coupon and cart value ── */
+.bs-extras {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--bs-line);
 }
-
-.bs-coupon-input {
+.bs-extra { flex: 1 1 250px; min-width: 0; }
+.bs-extra-label { display: block; margin-bottom: 4px; font-size: 0.72rem; font-weight: 700; color: #4b5270; }
+.bs-coupon-row { display: flex; gap: 6px; align-items: center; }
+.bs-coupon-row--wrap { flex-wrap: wrap; }
+.bs-field {
   flex: 1;
-  padding: 8px 10px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 0.88rem;
-  outline: none;
   min-width: 0;
-  box-sizing: border-box;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #c3c8de;
+  border-radius: 7px;
+  background: var(--bs-surface);
+  font: inherit;
 }
-
-.bs-coupon-apply-button {
-  padding: 8px 14px;
-  background-color: #16a34a;
+.bs-field--amount { flex: 0 1 84px; }
+.bs-small-button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bs-indigo);
   color: #fff;
-  border: none;
-  border-radius: 4px;
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
-  font-weight: bold;
-  font-size: 0.85rem;
   white-space: nowrap;
-  flex-shrink: 0;
 }
-
-.bs-coupon-apply-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.bs-link-button {
+  border: 0; padding: 0; background: none; color: #dc2626;
+  font: inherit; text-decoration: underline; cursor: pointer;
 }
-
 .bs-coupon-applied-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: #f0fdf4;
-  border: 1px solid #16a34a;
-  border-radius: 4px;
-  padding: 8px 10px;
-  gap: 8px;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 8px; border: 1px solid #16a34a; border-radius: 7px;
+  background: rgba(240, 253, 244, var(--bs-alpha));
 }
+.bs-coupon-applied-text { font-weight: 700; color: #166534; }
+.bs-error-text { margin: 4px 0 0; color: #dc2626; font-size: 0.8rem; }
+.bs-success-text { margin: 4px 0 0; color: #15803d; font-size: 0.8rem; }
 
-.bs-coupon-applied-text {
-  font-size: 0.85rem;
-  color: #166534;
-  font-weight: bold;
+/* ── Summary and total ── */
+.bs-summary { padding: 6px 14px; border-top: 1px solid var(--bs-line); background: var(--bs-soft); }
+.bs-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.bs-summary-row--saving { color: #15803d; }
+.bs-summary-row label { flex: 1; font-weight: 600; }
+.bs-discount-box {
+  display: flex; align-items: center; overflow: hidden;
+  border: 1px solid #c3c8de; border-radius: 7px; background: var(--bs-surface);
 }
-
-.bs-coupon-remove-button {
-  background: none;
-  border: none;
-  color: #dc3545;
-  font-size: 0.8rem;
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-/* ── Bill Summary: padding/spacing/font trimmed down from the original
-   (15px→10px/15px padding, 10px→6px row gaps, 1.2rem→1.05rem total)
-   so the section takes noticeably less vertical space. ── */
-.bs-summary-container {
-  background-color: #fff;
-  padding: 10px 15px;
-  border-radius: 6px;
-  border: 1px solid #ddd;
-  margin-bottom: 15px;
-  flex-shrink: 0;
-}
-
-.bs-summary-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-  color: #555;
-  font-size: 0.88rem;
-  gap: 6px;
-}
-
-.bs-summary-total {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed #ccc;
-  font-weight: bold;
-  font-size: 1.05rem;
-}
-
-.bs-bottom-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.bs-primary-button {
-  padding: 12px;
+.bs-discount-box span { padding: 0 9px; border-left: 1px solid #c3c8de; color: #4b5270; }
+.bs-discount-input { width: 80px; height: 28px; padding: 0 8px; border: 0; background: transparent; font: inherit; }
+.bs-discount-value { min-width: 90px; text-align: right; font-weight: 700; color: #16a34a; }
+.bs-total {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 14px;
+  background: rgba(70, 61, 170, var(--bs-alpha));
   color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
-  font-size: 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(10, 16, 40, 0.5);
 }
+.bs-total strong { font-size: 1.55rem; }
 
-.bs-primary-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+/* ── Buttons ── */
+.bs-bottom-actions { padding: 8px 10px 10px; }
+.bs-bottom-actions .bs-error-text { margin: 0 0 6px; }
+.bs-action-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.bs-action,
+.bs-pay-button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer;
 }
+.bs-action { min-height: 44px; padding: 6px; font-size: 0.85rem; }
+.bs-action--list { background: var(--bs-indigo); color: #fff; }
+.bs-action--save { background: #dcdcf8; color: var(--bs-navy); }
+.bs-action--cancel { background: #f8636f; color: #fff; }
+.bs-pay-button { width: 100%; min-height: 50px; background: #17b85a; color: #fff; font-size: 1.05rem; }
 
-.bs-primary-button--payment {
-  background-color: #007bff;
-}
+.bs-card button:disabled { opacity: 0.5; cursor: not-allowed; }
+.bs-card button:focus-visible,
+.bs-card input:focus-visible { outline: 2px solid #818cf8; outline-offset: 1px; }
 
-.bs-primary-button--quotation {
-  background-color: #ffc107;
-  color: #333;
+/* ── Short screens (for example 1366 × 768) ── */
+@media (max-height: 800px) {
+  .bs-sidebar { padding: 6px; }
+  .bs-header { padding: 6px 10px; }
+  .bs-search-wrapper { margin: 6px 10px; }
+  .bs-search-input { height: 34px; }
+  .bs-search-icon { top: 9px; }
+  .bs-extras { padding: 5px 10px; }
+  .bs-summary { padding: 4px 14px; font-size: 0.8rem; }
+  .bs-total { padding: 5px 14px; }
+  .bs-total strong { font-size: 1.3rem; }
+  .bs-bottom-actions { padding: 6px 10px; }
+  .bs-action { min-height: 36px; }
+  .bs-pay-button { min-height: 40px; }
 }
-   .bs-offer-toast {
-     position: fixed; bottom: 20px; right: 20px; max-width: 340px;
-     background: #fff7ed; border: 1px solid #f59e0b; color: #92400e;
-     padding: 10px 14px; border-radius: 6px; z-index: 9000; cursor: pointer;
-     box-shadow: 0 4px 14px rgba(0,0,0,0.15);
-   }
-   .bs-offer-badge {
-     display: inline-block; font-size: 0.7rem; background: #ecfdf5;
-     color: #047857; border-radius: 4px; padding: 1px 6px; margin-top: 2px;
-   }
-   .bs-offers-panel { padding: 8px 10px; font-size: 0.85rem; }
+/* Latest entry: stays marked, flashes on every scan */
+.bs-table .bs-row--latest { background: rgba(187, 247, 208, var(--bs-alpha)); animation: bs-flash 0.9s ease-out; }
+.bs-row--latest td { border-bottom: 2px solid #16a34a; }
+.bs-row--latest .bs-col-no { box-shadow: inset 5px 0 0 #16a34a; font-weight: 700; }
+@keyframes bs-flash { from { background: #4ade80; } }
+@media (prefers-reduced-motion: reduce) { .bs-table .bs-row--latest { animation: none; } }

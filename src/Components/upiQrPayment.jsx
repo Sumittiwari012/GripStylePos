@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { MODES, loadSettings, openCustomerWindow } from './customerDisplay';
 import { getDeviceId, setDisplayAmount, setDisplayPaid } from './remoteDisplay';
-import { comDisplay, useComDisplay, BAUD_RATES } from './comDisplay';
+import { comDisplay, useComDisplay } from './comDisplay';
 import './upiQrPayment.css';
 
 // ── Config ────────────────────────────────────────────────────────────
@@ -160,8 +160,7 @@ function ResultCard({ tone, title, rows, onDismiss }) {
  *   cancelled / closed unpaid -> Cancel screen, then Welcome
  *   error                     -> Welcome
  *
- * The COM display is connected like on the serial monitor page: pick the baud
- * rate, press "Select port & connect", choose the COM port from the list.
+ * The COM display is connected from "Display settings" on the POS top bar.
  *
  * Payments are confirmed two ways, whichever comes first:
  *  1) Merchant Hub desktop app (instant): it sends 'paytm-bridge' messages
@@ -792,38 +791,6 @@ function UpiQrPayment({
     />
   ) : null;
 
-  // ── COM display controls: baud rate -> select port -> connect (same as the serial monitor page) ──
-  const comControls = phase !== 'paid' && com.supported ? (
-    <>
-      <div
-        className="uqr-note"
-        style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}
-      >
-        <span>COM display:</span>
-        <select
-          value={com.baudRate}
-          onChange={(e) => comDisplay.setBaud(e.target.value)}
-          disabled={com.connected || com.connecting}
-          aria-label="Baud rate"
-        >
-          {BAUD_RATES.map((b) => (
-            <option key={b} value={b}>{b} baud</option>
-          ))}
-        </select>
-        {com.connected ? (
-          <button className="uqr-link" onClick={() => comDisplay.disconnect()}>
-            Disconnect
-          </button>
-        ) : (
-          <button className="uqr-link" onClick={() => comDisplay.connect()} disabled={com.connecting}>
-            {com.connecting ? 'Connecting...' : 'Select port & connect'}
-          </button>
-        )}
-      </div>
-      {com.error && !com.connected && <p className="uqr-error">{com.error}</p>}
-    </>
-  ) : null;
-
   // ── OPERATOR PANEL: status, Accept, Cancel (and the QR when there is no display) ──
   const operatorPanel = (
     <div className="uqr-overlay">
@@ -904,10 +871,6 @@ function UpiQrPayment({
             Open customer display
           </button>
         )}
-
-        {/* Same steps as the serial monitor page: choose the baud rate, choose the COM port, connect.
-            After the first time the chosen port reconnects by itself. */}
-        {comControls}
 
         {/* Accept / Cancel stay pinned at the bottom so they are always visible */}
         {phase !== 'paid' && (

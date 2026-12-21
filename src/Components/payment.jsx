@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import UpiQrPayment from './upiQrPayment';
-import CustomerDisplaySettings from './CustomerDisplaySettings';
 import {
-  loadSettings,
-  describeSettings,
   openCustomerWindow,
   warmScreenCache
 } from './customerDisplay';
-import { comDisplay, useComDisplay, BAUD_RATES } from './comDisplay';
+import { comDisplay, useComDisplay } from './comDisplay';
 
 const PAYMENT_METHODS = ['Cash', 'Card', 'UPI', 'WALLET'];
 
@@ -52,12 +49,10 @@ function Payment({
   const paidThisSessionRef = useRef(false);
   const autoSavedRef = useRef(false);
 
-  // Where the QR is shown (saved on this computer, see CustomerDisplaySettings)
-  const [displayCfg, setDisplayCfg] = useState(() => loadSettings());
-  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
-
   // COM port display (ESP32 over USB serial)
   const com = useComDisplay();
+  // Set from "Display settings" on the top bar
+  const requireCom = localStorage.getItem('upiRequireCom') === 'true';
 
   // Lets "is the customer screen still connected?" be answered instantly at click time
   useEffect(() => { warmScreenCache(); }, []);
@@ -226,6 +221,7 @@ function Payment({
     }
 
     if (method === 'UPI') {
+      if (requireCom && !com.connected) return;
       // Don't add the payment yet — show the QR. The payment is only added once
       // the money has arrived or the operator presses Accept (see onPaid below).
       //
@@ -427,7 +423,7 @@ function Payment({
               {!isAutoAmount && (
                 <button onClick={handlePayFull} style={styles.fullButton}>Pay Full</button>
               )}
-              <button onClick={handleAddPayment} style={styles.addButton} disabled={otpSending}>
+              <button onClick={handleAddPayment} style={styles.addButton} disabled={otpSending || (method === 'UPI' && requireCom && !com.connected)}>
                 {otpSending && method === 'WALLET' ? 'Sending OTP...' : 'Pay'}
               </button>
             </div>
@@ -447,56 +443,11 @@ function Payment({
               </p>
             )}
 
-            {method === 'UPI' && (
-              <div style={styles.displayRow}>
-                <span>
-                  Customer display: <strong>{describeSettings(displayCfg)}</strong>
-                </span>
-                <button onClick={() => setShowDisplaySettings(true)} style={styles.fullButton}>
-                  Change
-                </button>
-              </div>
-            )}
-
-            {method === 'UPI' && com.supported && (
-              <div style={styles.displayRow}>
-                <span>
-                  COM display:{' '}
-                  <strong style={{ color: com.connected ? '#28a745' : '#dc3545' }}>
-                    {com.connected ? 'Connected' : com.connecting ? 'Connecting…' : 'Not connected'}
-                  </strong>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <select
-                    value={com.baudRate ?? com.baud}
-                    onChange={(e) => comDisplay.setBaud(e.target.value)}
-                    disabled={com.connected || com.connecting}
-                    title="Baud rate (can only be changed while disconnected)"
-                    style={styles.baudSelect}
-                  >
-                    {BAUD_RATES.map((b) => (
-                      <option key={b} value={b}>{b} baud</option>
-                    ))}
-                  </select>
-                  {com.connected ? (
-                    <button onClick={() => comDisplay.disconnect()} style={styles.fullButton}>
-                      Disconnect
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => comDisplay.connect()}
-                      style={styles.fullButton}
-                      disabled={com.connecting}
-                    >
-                      Connect
-                    </button>
-                  )}
-                </span>
-              </div>
-            )}
-
-            {method === 'UPI' && com.supported && com.error && !com.connected && (
-              <p style={styles.errorText}>COM display: {com.error}</p>
+            {method === 'UPI' && requireCom && !com.connected && (
+              <p style={styles.errorText}>
+                UPI is blocked: the COM display is not connected. Close this window, connect it
+                in Display settings, then open payment again.
+              </p>
             )}
 
             {error && <p style={styles.errorText}>{error}</p>}
@@ -583,13 +534,6 @@ function Payment({
             </button>
           </div>
         </div>
-      )}
-
-      {showDisplaySettings && (
-        <CustomerDisplaySettings
-          onClose={() => setShowDisplaySettings(false)}
-          onSaved={() => setDisplayCfg(loadSettings())}
-        />
       )}
 
       {upiAmount != null && (

@@ -1,0 +1,93 @@
+/* Navigation screens in the billing panel's theme (light and dark). Import after glassTheme.css. */
+html[data-theme="dark"]  { color-scheme: dark;  --sx-line: #ffffff24; --sx-soft: #ffffff0f; --sx-ok: #4ade80; --sx-bad: #fb7185; --sx-warn: #fbbf24; --sx-link: #67e8f9; }
+html[data-theme="light"] { color-scheme: light; --sx-line: #1e2a5526; --sx-soft: #ffffffa6; --sx-ok: #15803d; --sx-bad: #be123c; --sx-warn: #92400e; --sx-link: #4f46d8; }
+
+/* The sheet itself: same card as the bill. No backdrop-filter, it would trap pop-ups. */
+html[data-theme][data-theme] .pos-shell .pos-right > .pdt-content:not(:has(.pdt-product-listing)) {
+  background: rgba(var(--solid), .72); color: var(--tx); border: 1px solid var(--sx-line); border-radius: 24px; box-shadow: var(--shade), var(--shine); }
+
+/* Panels that are white inline (report, returns, tables). Pop-ups and printed bills stay as they are. */
+html[data-theme] .pos-right > .pdt-content :is(
+  [style*="background-color: rgb(255, 255, 255)"], [style*="background: rgb(255, 255, 255)"],
+  [style*="background-color: rgb(250, 250, 250)"], [style*="background-color: rgb(253, 250, 243)"],
+  [style*="background-color: rgb(234, 241, 251)"], [style*="background-color: rgb(255, 248, 225)"],
+  .pos-settings section
+):not([style*="position: fixed"] *) {
+  background: var(--glass) !important; border-color: var(--sx-line) !important; border-radius: 18px !important; box-shadow: var(--shine) !important; }
+
+/* Dark grey and navy text */
+html[data-theme] .pos-right > .pdt-content :is(h2, h3, label, th, td, .pos-settings label,
+  [style^="color: rgb(27, 42, 74)"], [style*="; color: rgb(27, 42, 74)"],
+  [style^="color: rgb(34, 34, 34)"], [style*="; color: rgb(34, 34, 34)"],
+  [style^="color: rgb(51, 51, 51)"], [style*="; color: rgb(51, 51, 51)"],
+  [style^="color: rgb(68, 68, 68)"], [style*="; color: rgb(68, 68, 68)"]
+):not([style*="position: fixed"] *, [style*="color: rgb(0, 123, 255)"], [style*="color: rgb(255, 193, 7)"], [style*="color: rgb(40, 167, 69)"], [style*="color: rgb(111, 66, 193)"]) { color: var(--tx) !important; }
+
+/* Muted text */
+html[data-theme] .pos-right > .pdt-content :is(th,
+  [style^="color: rgb(85, 85, 85)"], [style*="; color: rgb(85, 85, 85)"],
+  [style^="color: rgb(102, 102, 102)"], [style*="; color: rgb(102, 102, 102)"],
+  [style^="color: rgb(119, 119, 119)"], [style*="; color: rgb(119, 119, 119)"],
+  [style^="color: rgb(136, 136, 136)"], [style*="; color: rgb(136, 136, 136)"],
+  [style^="color: rgb(153, 153, 153)"], [style*="; color: rgb(153, 153, 153)"]
+):not([style*="position: fixed"] *) { color: var(--mut) !important; }
+
+/* Fields and table lines */
+html[data-theme] .pos-right > .pdt-content :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):not([style*="position: fixed"] *) {
+  background: var(--sx-soft) !important; color: var(--tx) !important; border: 1px solid var(--sx-line) !important; border-radius: 12px !important; }
+html[data-theme] .pos-shell .pos-right > .pdt-content select option { background: rgb(var(--solid)); color: var(--tx); }
+html[data-theme] .pos-right > .pdt-content :is(th, td):not([style*="position: fixed"] *) { border-color: var(--sx-line) !important; }
+
+/* Blue and green buttons take the billing button colour; red and grey keep their meaning */
+html[data-theme] .pos-right > .pdt-content button:is(
+  [style*="background-color: rgb(0, 123, 255)"], [style*="background-color: rgb(0, 86, 179)"], [style*="background-color: rgb(44, 107, 75)"]
+):not([style*="position: fixed"] *) { background: var(--pos-btn) !important; color: #fff !important; border-radius: 14px !important; box-shadow: var(--shine); }
+html[data-theme] .pos-right > .pdt-content button[style*="background-color: rgb(255, 255, 255)"]:not([style*="position: fixed"] *) {
+  background: var(--pos-btn-soft) !important; color: var(--pos-btn-soft-text) !important; border-radius: 12px !important; }
+
+/* Report chart */
+html[data-theme] .pos-right .recharts-cartesian-grid line { stroke: var(--sx-line); }
+html[data-theme] .pos-right .recharts-cartesian-axis-tick-value { fill: var(--mut); }
+html[data-theme] .pos-right .recharts-default-tooltip { background: rgb(var(--solid)) !important; border-color: var(--sx-line) !important; }
+
+/* Admin keeps its own style block, so change its colour variables */
+html[data-theme] .pos-shell .adm { --ink: var(--tx); --ink-soft: var(--mut); --ink-faint: var(--mut); --line: var(--sx-line); --surface: var(--sx-soft);
+  --accent: #0891b2; --accent-dark: #0e7490; --ok: var(--sx-ok); --ok-bg: #10b98126; --wait: var(--sx-warn); --wait-bg: #f59e0b26; --bad: var(--sx-bad); --bad-bg: #f43f5e26; }
+html[data-theme] .pos-shell .adm .adm-panel { border-radius: 24px; box-shadow: var(--shine); }
+html[data-theme] .pos-shell .adm :is(.adm-request, .adm-form, .adm-history, .adm-tr, .adm-split > *) { background: transparent; border-color: var(--sx-line); }
+html[data-theme] .pos-shell .adm :is(.adm-input, .adm-btn--ghost, .adm-tr--head, .adm-tr:not(.adm-tr--head):hover) { background: var(--sx-soft); color: var(--tx); border-color: var(--sx-line); }
+html[data-theme] .pos-shell .adm .adm-btn--primary { background: var(--pos-btn); color: #fff; border-radius: 14px; }
+
+/* Colour picker in Settings */
+.pos-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.pos-swatches button { width: 30px; height: 30px; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
+.pos-swatches button[aria-pressed="true"] { border-color: var(--tx); box-shadow: 0 0 0 2px var(--acc); }
+.pos-swatch-reset { padding: 7px 10px; border: 1px solid var(--sx-line); border-radius: 10px; background: var(--sx-soft); color: var(--tx); cursor: pointer; }
+.pos-swatch-reset:disabled { opacity: .5; cursor: default; }
+
+/* Chosen colour, in both modes */
+html[data-accent][data-theme] { --pos-btn: linear-gradient(90deg, var(--acc-btn), color-mix(in srgb, var(--acc-btn) 75%, #000));
+  --pos-btn-soft: color-mix(in srgb, var(--acc) 16%, transparent); --sx-line: color-mix(in srgb, var(--acc) 30%, transparent); --line: var(--sx-line); }
+html[data-accent] .pos-shell { accent-color: var(--acc);
+  background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--acc) 40%, transparent), transparent 42%),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--acc) 32%, transparent), transparent 40%), var(--bg); }
+html[data-accent] .pos-shell .pos-nav .pdt-nav-link--active { border-color: var(--acc); }
+html[data-accent] .pos-shell .bs-header { background: linear-gradient(135deg, color-mix(in srgb, var(--acc) 30%, transparent), color-mix(in srgb, var(--acc) 10%, transparent)); }
+html[data-accent] .pos-shell :is(.pdt-card-price, .bs-total strong) { color: color-mix(in srgb, var(--acc) 70%, var(--tx)); }
+html[data-accent] .pos-shell :is(.pdt-card:hover, .pdt-card--pinned) { border-color: var(--acc); }
+html[data-accent] .pos-shell :is(.pdt-pin[aria-pressed="true"], .bs-dropdown-item:hover) { background: color-mix(in srgb, var(--acc) 22%, transparent); }
+html[data-accent] .pos-shell :is(button, a):focus-visible { outline-color: var(--acc); }
+html[data-accent][data-theme] .pos-shell .adm { --accent: var(--acc-btn); --accent-dark: color-mix(in srgb, var(--acc-btn) 80%, #000); }
+
+/* Blue, navy and dark green buttons written inline, including pop-ups and login */
+html[data-accent][data-theme] button:is(
+  [style*="background-color: rgb(0, 123, 255)"], [style*="background-color: rgb(0, 86, 179)"], [style*="background-color: rgb(44, 107, 75)"],
+  [style*="background-color: rgb(27, 42, 74)"], [style*="background: rgb(37, 99, 235)"], .uqr-button
+) { background: var(--acc-btn) !important; color: #fff !important; }
+
+/* Colour wheel */
+.pos-wheel-box { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0; }
+.pos-wheel { position: relative; width: 180px; height: 180px; border-radius: 50%; cursor: crosshair; touch-action: none;
+  background: radial-gradient(circle closest-side, #fff, transparent), conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.pos-wheel span { position: absolute; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000a; transform: translate(-50%, -50%); box-sizing: border-box; pointer-events: none; }
+.pos-wheel-box input[type="range"] { width: 180px; flex: none; }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './pdtsection.css';
+import DeviceSettings from './DeviceSettings';
 import BillingSection from './billingSection';
 import PurchaseMasterList from './Purchasemasterlist';
 import PurchaseDetailList from './Purchasedetaillist';
@@ -9,6 +10,9 @@ import Report from './report';
 import LoginPage from './LoginPage';
 import PettyCashCheck from './PettyCashCheck';
 import Admin from './Admin';
+import './glassTheme.css';
+import './sectionTheme.css';
+import ColorWheel from './ColorWheel';
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
 // Simple emoji placeholders for nav icons — swap these for real SVGs
@@ -21,20 +25,63 @@ const NAV_ICONS = {
   returns: '🔄',
   report: '📊',
   admin: '🛠️',
+  settings: '⚙️',
   freeze: '❄️',
   logout: '🚪'
 };
 
-const COLUMN_OPTIONS = [2, 3, 4];
+const COLUMN_OPTIONS = [2, 3, 4, 5, 6];
 
 // ─────────────────────────────────────────────────────────
 // Product Listing — its own component, its own div.
 // Collapsed by default so the full catalog isn't sitting on
 // screen all the time; opens on demand via the toggle button.
 // ─────────────────────────────────────────────────────────
-function ProductListing({ products, loading, fetchError, onAddToCart, columnCount, onColumnCountChange }) {
-  const [isOpen, setIsOpen] = useState(false);
+function ProductListing({ products, loading, fetchError, onAddToCart, display }) {
   const [searchTerm, setSearchTerm] = useState('');
+
+  const [pinnedIds, setPinnedIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('pinnedProducts')) || []; } catch { return []; }
+  });
+  const togglePin = (id) => {
+    const next = pinnedIds.includes(id) ? pinnedIds.filter((x) => x !== id) : [...pinnedIds, id];
+    setPinnedIds(next);
+    localStorage.setItem('pinnedProducts', JSON.stringify(next));
+  };
+  const pinned = pinnedIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  const gridStyle = { gridTemplateColumns: `repeat(${display.columns}, minmax(0, 1fr))` };
+
+  const renderCard = (product) => {
+    const salePrice = Number(product.retailSalePrice) || 0;
+    const mrp = Number(product.mrp) || 0;
+    const isPinned = pinnedIds.includes(product.id);
+    return (
+      <div key={product.id} className={`pdt-card${isPinned ? ' pdt-card--pinned' : ''}`}>
+        <button type="button" className="pdt-card-add" onClick={() => onAddToCart(product)}>
+          <span className="pdt-card-title">{product.productName}</span>
+          {display.barcode && <span className="pdt-card-row">Barcode: {product.barcode}</span>}
+          <span className="pdt-card-price-row">
+            <span className="pdt-card-price">₹{salePrice.toFixed(2)}</span>
+            {display.mrp && mrp > 0 && (
+              <span className="pdt-card-row">
+                MRP: <span className={mrp > salePrice ? 'pdt-card-mrp-strike' : ''}>₹{mrp.toFixed(2)}</span>
+              </span>
+            )}
+          </span>
+          {display.stock && <span className="pdt-card-row">Quantity: <strong>{product.quantity}</strong></span>}
+        </button>
+        <button
+          type="button"
+          className="pdt-pin"
+          aria-pressed={isPinned}
+          onClick={() => togglePin(product.id)}
+          title={isPinned ? 'Unpin product' : 'Pin to the top'}
+        >
+          {isPinned ? '📌 Pinned' : '📌 Pin'}
+        </button>
+      </div>
+    );
+  };
 
   const filteredProducts = products.filter((product) =>
     (product.productName ?? '').toLowerCase().includes(searchTerm.toLowerCase())
@@ -44,33 +91,15 @@ function ProductListing({ products, loading, fetchError, onAddToCart, columnCoun
     <div className="pdt-product-listing">
       <div className="pdt-listing-header">
         <h2 className="pdt-heading">Current Listings</h2>
-        <button
-          type="button"
-          className="pdt-toggle-btn"
-          onClick={() => setIsOpen((prev) => !prev)}
-        >
-          {isOpen ? 'Hide Products' : 'Show Products'}
-        </button>
-
-        <div className="pdt-column-select">
-          <label htmlFor="pdt-columns">Columns:</label>
-          <select
-            id="pdt-columns"
-            value={columnCount}
-            onChange={(e) => onColumnCountChange(Number(e.target.value))}
-          >
-            {COLUMN_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
-      {isOpen && (
-        <>
-          <div className="pdt-search-wrap">
+      <div className="pdt-listing-body">
+        {pinned.length > 0 && (
+          <section className="pdt-pinned">
+            <h3>Pinned products</h3>
+            <div className="pdt-grid" style={gridStyle}>{pinned.map(renderCard)}</div>
+          </section>
+        )}
             <input
               type="text"
               placeholder="Search listings..."
@@ -78,62 +107,16 @@ function ProductListing({ products, loading, fetchError, onAddToCart, columnCoun
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pdt-search-input"
             />
-          </div>
-
-          {loading && <p className="pdt-status-text">Loading products...</p>}
-          {fetchError && <p className="pdt-error-text">{fetchError}</p>}
-
-          {!loading && !fetchError && (
-            <div
-              className="pdt-grid"
-              style={{ gridTemplateColumns: `repeat(${columnCount}, 1fr)` }}
-            >
-              {filteredProducts.length > 0 ? (
-                filteredProducts.map((product) => {
-                  const salePrice = Number(product.retailSalePrice) || 0;
-                  const mrp = Number(product.mrp) || 0;
-                  const hasDiscount = mrp > salePrice;
-
-                  return (
-                    <div
-                      key={product.id}
-                      className="pdt-card pdt-card--clickable"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onAddToCart(product)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onAddToCart(product);
-                        }
-                      }}
-                    >
-                      <h3 className="pdt-card-title">{product.productName}</h3>
-                      <p className="pdt-card-row">Barcode: {product.barcode}</p>
-
-                      <div className="pdt-card-price-row">
-                        <span className="pdt-card-price">₹{salePrice.toFixed(2)}</span>
-                        {mrp > 0 && (
-                          <span className="pdt-card-mrp">
-                            MRP:{' '}
-                            <span className={hasDiscount ? 'pdt-card-mrp-strike' : ''}>
-                              ₹{mrp.toFixed(2)}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="pdt-card-row">Quantity: <strong>{product.quantity}</strong></p>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="pdt-status-text">No products match your search.</p>
-              )}
-            </div>
-          )}
-        </>
-      )}
+            {loading && <p className="pdt-status-text">Loading products...</p>}
+            {fetchError && <p className="pdt-error-text">{fetchError}</p>}
+            {!loading && !fetchError && (
+              <div className="pdt-grid" style={gridStyle}>
+                {filteredProducts.length > 0
+                  ? filteredProducts.map(renderCard)
+                  : <p className="pdt-status-text">No products match your search.</p>}
+              </div>
+            )}
+      </div>
     </div>
   );
 }
@@ -141,15 +124,64 @@ function ProductListing({ products, loading, fetchError, onAddToCart, columnCoun
 function Pdtsection() {
   const [activeView, setActiveView] = useState('products'); // 'products' | 'invoices'
 
-  const [columnCount, setColumnCount] = useState(4);
-  // Billing panel is a fixed 50% of the viewport width, regardless
-  // of how many product columns are showing.
-  const billingWidth = '50%';
-
+  // Display settings for the product cards, remembered on this computer
+  const [display, setDisplay] = useState(() => {
+    const defaults = { columns: 4, barcode: true, mrp: true, stock: true };
+    const compact = window.innerWidth >= 1600 ? 5 : 4;
+    try {
+      const saved = JSON.parse(localStorage.getItem('productDisplayCompact'));
+      if (saved) return { ...defaults, ...saved };
+      return { ...defaults, ...JSON.parse(localStorage.getItem('productDisplay')), columns: compact };
+    } catch { return { ...defaults, columns: compact }; }
+  });
+  const changeDisplay = (key, value) => {
+    const next = { ...display, [key]: value };
+    setDisplay(next);
+    localStorage.setItem('productDisplayCompact', JSON.stringify(next));
+  };
   const [isFrozen, setIsFrozen] = useState(() => {
     return localStorage.getItem('isFrozen') === 'true';
   });
   const [cart, setCart] = useState([]);
+
+  const [navOpen, setNavOpen] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem('posTheme') || 'dark');
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('posTheme', theme);
+  }, [theme]);
+
+  // Theme colour chosen in Settings. Empty = the original colours.
+  const [accent, setAccent] = useState(() => localStorage.getItem('posAccent') || '');
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!accent) {
+      delete root.dataset.accent;
+      ['--acc', '--acc2', '--acc-btn'].forEach((name) => root.style.removeProperty(name));
+      localStorage.removeItem('posAccent');
+      return;
+    }
+    // Darken light colours for buttons until white text is readable on them
+    let rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+    const luminance = (c) => c
+      .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      .reduce((total, v, i) => total + v * [0.2126, 0.7152, 0.0722][i], 0);
+    while (1.05 / (luminance(rgb) + 0.05) < 4.5) rgb = rgb.map((v) => Math.floor(v * 0.92));
+    root.dataset.accent = 'custom';
+    root.style.setProperty('--acc', accent);
+    root.style.setProperty('--acc2', `rgb(${rgb.join(',')})`);
+    root.style.setProperty('--acc-btn', `rgb(${rgb.join(',')})`);
+    localStorage.setItem('posAccent', accent);
+  }, [accent]);
+
+  // Billing panel transparency (saved on this computer)
+  const [panelOpacity, setPanelOpacity] = useState(() => {
+    const saved = Number(localStorage.getItem('billingPanelOpacity'));
+    return saved >= 40 && saved <= 100 ? saved : 100;
+  });
+  useEffect(() => {
+    localStorage.setItem('billingPanelOpacity', String(panelOpacity));
+  }, [panelOpacity]);
 
   const handleAddToCart = (product) => {
     // Don't add products with zero stock (the card shows product.quantity)
@@ -375,11 +407,11 @@ function Pdtsection() {
 
   return (
     <>
-      <div className="pdt-shell">
-        {/* Vertical sidebar navbar — icon-only squares, label on hover.
-            position: fixed (set in CSS) so it stays put and never
-            moves with horizontal scroll of the content area. */}
-        <nav className="pdt-navbar pdt-navbar--vertical">
+      <div className={`pos-shell${activeView === 'products' ? ' pos-shell--billing' : ''}${navOpen ? ' pos-shell--nav-open' : ''}`}>
+        <nav className="pos-nav">
+          <button type="button" className="pos-burger" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Menu">
+            ☰ <span>KyzenPos</span>
+          </button>
           <ul className="pdt-nav-links">
             {navItem('products', 'POS')}
             {navItem('invoices', 'Invoices')}
@@ -388,6 +420,7 @@ function Pdtsection() {
             {navItem('returns', 'Returns')}
             {navItem('report', 'Report')}
             {isAdmin && navItem('admin', 'Admin')}
+            {navItem('settings', 'Settings')}
             <li>
               <button onClick={handleFreeze} className="pdt-nav-button" aria-label="Freeze">
                 <span className="pdt-nav-icon">{NAV_ICONS.freeze}</span>
@@ -410,10 +443,13 @@ function Pdtsection() {
           </ul>
         </nav>
 
-        <div
-          className="pdt-main"
-          style={{ marginRight: activeView === 'products' ? billingWidth : 0 }}
-        >
+        <div className="pos-right">
+          {activeView !== 'products' && (
+            <header className="pos-top">
+              <h1>{{ products: 'Billing', invoices: 'Invoices', invoiceDetail: 'Invoice detail', payment: 'Payments', returns: 'Returns', report: 'Reports', admin: 'Admin', settings: 'Settings' }[activeView]}</h1>
+            </header>
+          )}
+
           {settlementPending && (
             <p className="pdt-alert">
               Settlement pending — please complete today's settlement before logging out.
@@ -443,6 +479,64 @@ function Pdtsection() {
             <main className="pdt-content">
               <Report />
             </main>
+          ) : activeView === 'settings' ? (
+            <main className="pdt-content">
+              <div className="pos-settings">
+                <section>
+                  <h3>Theme</h3>
+                  <div className="pos-settings-themes">
+                    {[['light', '☀️ Light'], ['dark', '🌙 Dark']].map(([value, text]) => (
+                      <button type="button" key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                  <ColorWheel value={accent || '#06b6d4'} onChange={setAccent} />
+                  <div className="pos-swatches">
+                    {[['#4f46e5', 'Indigo'], ['#2563eb', 'Blue'], ['#0d9488', 'Teal'], ['#16a34a', 'Green'], ['#ea580c', 'Orange'], ['#e11d48', 'Rose'], ['#9333ea', 'Purple']].map(([value, name]) => (
+                      <button type="button" key={value} style={{ background: value }} aria-label={name} title={name}
+                        aria-pressed={accent === value} onClick={() => setAccent(value)} />
+                    ))}
+                  </div>
+                  <button type="button" className="pos-swatch-reset" onClick={() => setAccent('')} disabled={!accent}>
+                    Use default colours
+                  </button>
+                </section>
+
+                <section>
+                  <h3>Transparency</h3>
+                  <label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="60"
+                      step="5"
+                      aria-label="Billing panel transparency"
+                      value={100 - panelOpacity}
+                      onChange={(e) => setPanelOpacity(100 - Number(e.target.value))}
+                    />
+                    <strong>{100 - panelOpacity}%</strong>
+                  </label>
+                </section>
+
+                <section>
+                  <h3>Display</h3>
+                  <label>
+                    Columns
+                    <select value={display.columns} onChange={(e) => changeDisplay('columns', Number(e.target.value))}>
+                      {COLUMN_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                  {[['barcode', 'Show barcode'], ['mrp', 'Show MRP'], ['stock', 'Show quantity']].map(([key, text]) => (
+                    <label key={key}>
+                      {text}
+                      <input type="checkbox" checked={display[key]} onChange={(e) => changeDisplay(key, e.target.checked)} />
+                    </label>
+                  ))}
+                  <DeviceSettings />
+                </section>
+              </div>
+            </main>
           ) : activeView === 'admin' ? (
             <main className="pdt-content">
               <Admin />
@@ -454,20 +548,15 @@ function Pdtsection() {
                 loading={loading}
                 fetchError={fetchError}
                 onAddToCart={handleAddToCart}
-                columnCount={columnCount}
-                onColumnCountChange={setColumnCount}
+                display={display}
               />
             </main>
           )}
         </div>
 
         {activeView === 'products' && (
-          <div className="pdt-billing-panel" style={{ width: billingWidth }}>
-            <BillingSection
-              products={products}
-              cart={cart}
-              setCart={setCart}
-            />
+          <div className="pos-bill">
+            <BillingSection products={products} cart={cart} setCart={setCart} panelOpacity={panelOpacity} />
           </div>
         )}
       </div>

@@ -1,0 +1,111 @@
+/* Liquid glass theme, taken from aurapos_liquid_glass_billing.html */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
+
+:root { --acc: #06b6d4; --acc2: #3b82f6; --bg: #050814; --tx: #f8fafc; --mut: #94a3b8; --solid: 15, 22, 42;
+  --glass: linear-gradient(135deg, #ffffff17, #ffffff08); --line: #ffffff24; --field: #ffffff0f;
+  --shine: inset 0 1px 0 #ffffff3d; --shade: 0 12px 40px -8px #0000008c; }
+:root[data-theme="light"] { --bg: #eaf0fb; --tx: #0f172a; --mut: #64748b; --solid: 255, 255, 255;
+  --glass: linear-gradient(135deg, #ffffffad, #ffffff61); --line: #ffffffb8; --field: #ffffffa6;
+  --shine: inset 0 1.5px 0 #fffffff2; --shade: 0 12px 36px -8px #1e3a8a1f; }
+
+/* Layout: sidebar | header + content | bill */
+.pos-shell { grid-template-columns: 220px minmax(0, 1fr); gap: 14px; padding: 14px; color: var(--tx); font-family: Inter, system-ui, sans-serif;
+  background: radial-gradient(circle at 0 0, #06b6d466, transparent 42%), radial-gradient(circle at 100% 100%, #8b5cf655, transparent 40%),
+    radial-gradient(circle at 55% 55%, #0ea5e933, transparent 34%), var(--bg); }
+.pos-shell--billing { grid-template-columns: 220px minmax(0, 1fr) clamp(430px, 34vw, 620px); }
+.pos-shell .pos-right, .pos-shell:not(.pos-shell--billing) .pos-right { padding: 0; gap: 14px; }
+
+.pos-shell .pos-nav, .pos-top { background: var(--glass); border: 1px solid var(--line); border-radius: 24px;
+  box-shadow: var(--shade), var(--shine); backdrop-filter: blur(24px) saturate(180%); }
+.pos-shell .pos-nav { padding: 14px; overflow-y: auto; min-height: 0; }
+.pos-brand { display: block; padding: 4px 8px 18px; font: 800 1.25rem 'Plus Jakarta Sans', sans-serif; }
+.pos-nav .pdt-nav-links { flex-direction: column; flex-wrap: nowrap; }
+.pos-nav .pdt-nav-link, .pos-nav .pdt-nav-button { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid transparent; border-radius: 14px; background: none; color: var(--tx); }
+.pos-nav .pdt-nav-label { display: inline; position: static; opacity: 1; visibility: visible; }
+.pos-nav .pdt-nav-link:hover, .pos-nav .pdt-nav-button:hover { background: var(--field); }
+.pos-nav .pdt-nav-link--active, .pos-nav .pdt-nav-link--active:hover { background: linear-gradient(135deg, #06b6d43d, #06b6d414); border-color: #06b6d47a; color: var(--tx); box-shadow: var(--shine); }
+.pos-nav .pdt-nav-button--logout { background: #f43f5e26; color: #fb7185; }
+
+.pos-top { position: relative; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.pos-top h1 { margin: 0 auto 0 0; font: 800 1.1rem 'Plus Jakarta Sans', sans-serif; color: var(--tx); }
+.pos-top > button, .pos-top .pos-display summary { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--tx); cursor: pointer; font: 700 0.8rem Inter, sans-serif; }
+.pos-top .pos-display { margin: 0; }
+.pos-shell .pos-display-menu { background: rgb(var(--solid)); color: var(--tx); border: 1px solid var(--line); border-radius: 16px; }
+
+/* Product catalogue */
+.pos-shell .pdt-product-listing { background: none; border: 0; color: var(--tx); }
+.pos-shell .pdt-listing-header, .pos-shell .pdt-listing-body { background: none; color: var(--tx); padding: 0 2px 10px; }
+.pos-shell .pdt-heading { color: var(--tx); font-family: 'Plus Jakarta Sans', sans-serif; }
+.pos-shell .pdt-search-input { height: 44px; border-radius: 16px; background: var(--field); border: 1px solid var(--line); color: var(--tx); }
+.pos-shell .pdt-pinned { background: var(--field); border-radius: 18px; }
+.pos-shell .pdt-grid { gap: 12px; }
+.pos-shell .pdt-card { background: var(--glass); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shine); transition: transform .2s, border-color .2s; }
+.pos-shell .pdt-card:hover, .pos-shell .pdt-card--pinned { border-color: #06b6d499; }
+.pos-shell .pdt-card:hover { transform: translateY(-2px); }
+.pos-shell .pdt-card-row, .pos-shell .pdt-status-text { color: var(--mut); }
+.pos-shell .pdt-card-price { color: var(--acc); }
+.pos-shell .pdt-pin { background: none; color: var(--mut); border-color: var(--line); }
+.pos-shell .pdt-pin[aria-pressed="true"] { background: #06b6d42e; color: var(--tx); }
+
+/* Bill panel. No backdrop-filter here: it would trap the pop-up windows inside the panel */
+.pos-shell .bs-sidebar { padding: 0; background: none; --bs-line: var(--line); --bs-soft: var(--field); --bs-navy: var(--tx); }
+.pos-shell .bs-card { border: 1px solid var(--line); border-radius: 24px; color: var(--tx); box-shadow: var(--shade), var(--shine);
+  background: rgba(var(--solid), calc(var(--bs-alpha) * .72)); }
+.pos-shell .bs-header { background: linear-gradient(135deg, #06b6d42e, #3b82f61f); color: var(--tx); text-shadow: none; }
+.pos-shell .bs-title h2, .pos-shell .bs-header-button { color: var(--tx); }
+.pos-shell .bs-header-button { border-color: var(--line); background: var(--field); border-radius: 12px; }
+.pos-shell .bs-body { background: none; }
+.pos-shell .bs-search-input, .pos-shell .bs-field, .pos-shell .bs-discount-box, .pos-shell .bs-discount-input { background: var(--field); color: var(--tx); border-color: var(--line); }
+.pos-shell .bs-search-input { border-radius: 14px; }
+.pos-shell .bs-dropdown, .pos-shell select option { background: rgb(var(--solid)); color: var(--tx); border-color: var(--line); }
+.pos-shell .bs-dropdown-item:hover { background: #06b6d42e; }
+.pos-shell .bs-table th { background: rgb(var(--solid)); color: var(--mut); }
+.pos-shell .bs-table .bs-row--latest { background: #10b98133; }
+.pos-shell .bs-customer-number, .pos-shell .bs-extra-label, .pos-shell .bs-product-barcode, .pos-shell .bs-discount-box span { color: var(--mut); }
+.pos-shell .bs-offers-toggle { color: var(--tx); border-color: var(--line); }
+.pos-shell .bs-coupon-applied-text { color: #10b981; }
+.pos-shell .bs-total { background: none; color: var(--tx); text-shadow: none; border-top: 1px dashed var(--line); }
+.pos-shell .bs-total strong { color: var(--acc); }
+.pos-shell .bs-action, .pos-shell .bs-pay-button { border-radius: 14px; box-shadow: var(--shine); }
+.pos-shell .bs-action--list, .pos-shell .bs-pay-button, .pos-shell .bs-small-button { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; }
+.pos-shell .bs-action--save { background: var(--field); border: 1px solid var(--line); color: var(--tx); }
+
+/* Other screens: a light frosted sheet, so their existing dark text stays readable */
+.pos-shell .pos-right .pdt-content:not(:has(.pdt-product-listing)) { background: #f8fafcee; color: #0f172a; border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shade); }
+
+/* Menu: hamburger and square buttons, names appear on hover */
+.pos-shell { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 10px; }
+.pos-shell--billing { grid-template-columns: 76px minmax(0, 1fr) clamp(520px, 48vw, 900px); }
+.pos-shell .pos-nav { position: relative; z-index: 40; overflow: visible; padding: 11px; }
+.pos-burger { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 44px; margin-bottom: 12px; border: 0; background: none; color: var(--tx); font: 800 1.2rem 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+.pos-burger span { display: none; font-size: 1rem; }
+.pos-nav .pdt-nav-links { gap: 8px; }
+.pos-nav .pdt-nav-link, .pos-nav .pdt-nav-button { position: relative; justify-content: center; height: 52px; padding: 0; border-color: var(--line); background: var(--field); }
+.pos-nav .pdt-nav-icon { font-size: 1.3rem; }
+.pos-nav .pdt-nav-label { position: absolute; left: calc(100% + 16px); top: 50%; transform: translateY(-50%); padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgb(var(--solid)); color: var(--tx); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; }
+.pos-nav .pdt-nav-link:hover .pdt-nav-label, .pos-nav .pdt-nav-button:hover .pdt-nav-label,
+.pos-nav :focus-visible .pdt-nav-label { opacity: 1; visibility: visible; }
+
+/* Hamburger opened: names stay visible */
+.pos-shell--nav-open { grid-template-columns: 190px minmax(0, 1fr); }
+.pos-shell--nav-open.pos-shell--billing { grid-template-columns: 190px minmax(0, 1fr) clamp(500px, 44vw, 860px); }
+.pos-shell--nav-open .pos-burger span { display: inline; }
+.pos-shell--nav-open .pos-nav .pdt-nav-link, .pos-shell--nav-open .pos-nav .pdt-nav-button { justify-content: flex-start; padding: 0 12px; }
+.pos-shell--nav-open .pos-nav .pdt-nav-label { position: static; transform: none; padding: 0; border: 0; background: none; color: inherit; opacity: 1; visibility: visible; }
+
+/* Smaller product cards */
+.pos-shell .pdt-grid { gap: 7px; }
+.pos-shell .pdt-card { border-radius: 12px; }
+.pos-shell .pdt-card-add { padding: 7px 8px; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.pos-shell .pdt-card-title { font-size: 0.78rem; }
+.pos-shell .pdt-card-row { font-size: 0.66rem; }
+.pos-shell .pdt-card-price { font-size: 0.9rem; }
+.pos-shell .pdt-card-price-row { gap: 0 6px; }
+.pos-shell .pdt-pin { padding: 2px; font-size: 0.66rem; }
+.pos-shell .pdt-search-input { height: 38px; border-radius: 12px; }
+.pos-shell, .pos-shell * { scrollbar-width: thin; scrollbar-color: #94a3b866 transparent; }
+
+@media (max-height: 700px) {
+  .pos-nav .pdt-nav-links { gap: 4px; }
+  .pos-nav .pdt-nav-link, .pos-nav .pdt-nav-button { height: 42px; }
+}
