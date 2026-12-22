@@ -84,14 +84,21 @@ const emptySlot = () => ({ categoryId: '', subCategoryId: '', qty: 1, isGroup: f
 
 // ---------------- custom group barcode picker ----------------
 // Always limited to the category + sub-category chosen in the slot row.
+// Barcodes can be ticked from the list, or scanned / typed: the API looks the barcode up,
+// returns its category and sub-category, and it is added to the group.
 
 function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onConfirm, onCancel }) {
   const [search, setSearch] = useState('')
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(null) // { text, kind: 'ok' | 'warn' }
   const [selected, setSelected] = useState(() => new Set(initial))
+  const [code, setCode] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [scanned, setScanned] = useState([]) // products added by typing or scanning a barcode
+
+  const say = (text, kind = 'warn') => setNote(text ? { text, kind } : null)
 
   const buildParams = useCallback(() => {
     const p = new URLSearchParams()
@@ -125,14 +132,14 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
   }, [buildParams])
 
   const toggle = (barcode) => {
-    setNote('')
+    say('')
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(barcode)) {
         next.delete(barcode)
       } else {
         if (next.size >= MAX_GROUP_BARCODES) {
-          setNote(`A group can hold at most ${MAX_GROUP_BARCODES} barcodes`)
+          say(`A group can hold at most ${MAX_GROUP_BARCODES} barcodes`)
           return prev
         }
         next.add(barcode)
@@ -141,10 +148,38 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
     })
   }
 
+  // Type or scan a barcode: the API returns its category and sub-category, and it is added to the group
+  const scan = async () => {
+    const barcode = code.trim()
+    if (!barcode || scanning) return
+    setErr('')
+    say('')
+    setScanning(true)
+    try {
+      const p = await request(`${GROUP_API}/products/lookup?barcode=${encodeURIComponent(barcode)}`)
+      if (subCategoryId && String(p.subCategoryId) !== String(subCategoryId)) {
+        setErr(`${p.barcode} belongs to ${p.categoryName} / ${p.subCategoryName}, not to ${scopeLabel}`)
+      } else if (selected.has(p.barcode)) {
+        say(`${p.barcode} is already in the group`)
+      } else if (selected.size >= MAX_GROUP_BARCODES) {
+        say(`A group can hold at most ${MAX_GROUP_BARCODES} barcodes`)
+      } else {
+        setSelected((prev) => new Set(prev).add(p.barcode))
+        setScanned((prev) => (prev.some((x) => x.barcode === p.barcode) ? prev : [p, ...prev]))
+        say(`Added ${p.barcode} · ${p.subCategoryName} · ${p.categoryName}`, 'ok')
+        setCode('')
+      }
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setScanning(false)
+    }
+  }
+
   // "Select all" asks the API for every barcode that fits the current filters
   const selectAllMatching = async () => {
     setErr('')
-    setNote('')
+    say('')
     try {
       const res = await request(`${GROUP_API}/products/barcodes?${buildParams().toString()}`)
       setSelected((prev) => {
@@ -157,12 +192,22 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
           }
           next.add(b)
         }
-        if (hitLimit || res.truncated) setNote(`Stopped at the ${MAX_GROUP_BARCODES}-barcode limit`)
+        if (hitLimit || res.truncated) say(`Stopped at the ${MAX_GROUP_BARCODES}-barcode limit`)
         return next
       })
     } catch (e) {
       setErr(e.message)
     }
+  }
+
+  // Scanned products stay on top, even when the search box hides them from the list
+  const rows = [...scanned.filter((s) => !items.some((i) => i.barcode === s.barcode)), ...items]
+
+  // Scanners send Enter after the barcode. Inside this form that would save the whole offer.
+  const noSubmit = (e, action) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (action) action()
   }
 
   return (
@@ -175,9 +220,25 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
       </div>
 
       <p className="of-hint" style={{ margin: '0 0 8px' }}>
-        Tick the barcodes from this sub-category that should be in the group. The group name is
-        created automatically when you save the offer.
+        Scan or type a barcode to add it, or tick barcodes from the list. The group name is created
+        automatically when you save the offer.
       </p>
+
+      <div className="of-scan">
+        <input
+          className="of-input"
+          type="text"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => noSubmit(e, scan)}
+          placeholder="Scan or type barcode, then press Enter"
+          aria-label="Barcode to add"
+          autoComplete="off"
+        />
+        <button type="button" className="of-solid-btn" onClick={scan} disabled={scanning || !code.trim()}>
+          {scanning ? 'Checking…' : 'Add'}
+        </button>
+      </div>
 
       <div className="of-search">
         <Search size={15} />
@@ -186,7 +247,8 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search barcode"
+          onKeyDown={(e) => noSubmit(e)}
+          placeholder="Search the list"
         />
       </div>
 
@@ -203,7 +265,7 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
             className="of-link-btn"
             onClick={() => {
               setSelected(new Set())
-              setNote('')
+              say('')
             }}
             disabled={selected.size === 0}
           >
@@ -213,14 +275,14 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
       </div>
 
       {err && <p className="of-msg of-msg--error">{err}</p>}
-      {note && <p className="of-msg of-msg--warn">{note}</p>}
+      {note && <p className={`of-msg of-msg--${note.kind}`}>{note.text}</p>}
 
       <div className="of-picker__list">
-        {loading && items.length === 0 && <p className="of-hint">Loading…</p>}
-        {!loading && items.length === 0 && !err && (
+        {loading && rows.length === 0 && <p className="of-hint">Loading…</p>}
+        {!loading && rows.length === 0 && !err && (
           <p className="of-hint">No products found in this sub-category.</p>
         )}
-        {items.map((p) => (
+        {rows.map((p) => (
           <label key={p.barcode} className={`of-prod ${selected.has(p.barcode) ? 'is-on' : ''}`}>
             <input
               type="checkbox"
@@ -581,38 +643,38 @@ export function OfferTypePage({ config, onBack }) {
     // saves the barcodes and returns the group id. That id goes into the offer slot with isGroup = true,
     // and the offer API then sets the slot's IsTempGrp flag and stores the id in its TempGrp column.
     const resolveSlots = async (list) => {
-  const out = []
+      const out = []
 
-  for (const s of list) {
-    if (s.isGroup) {
-      const group = await request(GROUP_API, {
-        method: 'POST',
-        body: JSON.stringify({
-          subCategoryId: Number(s.subCategoryId),
-          barcodes: s.barcodes,
-        }),
-      })
+      for (const s of list) {
+        if (s.isGroup) {
+          const group = await request(GROUP_API, {
+            method: 'POST',
+            body: JSON.stringify({
+              subCategoryId: Number(s.subCategoryId),
+              barcodes: s.barcodes,
+            }),
+          })
 
-      createdGroupIds.push(group.id)
+          createdGroupIds.push(group.id)
 
-      out.push({
-        subCategoryId: Number(s.subCategoryId),
-        tempGroupId: Number(group.id),
-        isGroup: true,
-        qty: Number(s.qty),
-      })
-    } else {
-      out.push({
-        subCategoryId: Number(s.subCategoryId),
-        tempGroupId: null,
-        isGroup: false,
-        qty: Number(s.qty),
-      })
+          out.push({
+            subCategoryId: Number(s.subCategoryId),
+            tempGroupId: Number(group.id),
+            isGroup: true,
+            qty: Number(s.qty),
+          })
+        } else {
+          out.push({
+            subCategoryId: Number(s.subCategoryId),
+            tempGroupId: null,
+            isGroup: false,
+            qty: Number(s.qty),
+          })
+        }
+      }
+
+      return out
     }
-  }
-
-  return out
-}
 
     try {
       const buy = await resolveSlots(buySlots)
@@ -739,7 +801,7 @@ export function OfferTypePage({ config, onBack }) {
 
           <SlotEditor
             title={config.hasGet ? 'BUY — customer buys' : 'Applies to'}
-            hint={`Pick a category, then a sub-category${config.hideQty ? '' : ' and how many units are needed'}. To include only some products, choose “Create custom group” and tick the barcodes.`}
+            hint={`Pick a category, then a sub-category${config.hideQty ? '' : ' and how many units are needed'}. To include only some products, choose “Create custom group” and scan or tick the barcodes.`}
             hideQty={config.hideQty}
             slots={buySlots}
             onChange={setBuySlots}
@@ -968,6 +1030,8 @@ export function OfferTypePage({ config, onBack }) {
           border: 1.5px solid var(--base); border-radius: 14px; padding: 12px; background: #FCFBFF;
         }
         .of-picker__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; }
+        .of-scan { display: flex; gap: 8px; margin-bottom: 8px; }
+        .of-scan .of-solid-btn { white-space: nowrap; }
         .of-search { position: relative; margin-bottom: 8px; }
         .of-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #8A85A0; pointer-events: none; }
         .of-search .of-input { padding-left: 32px; }
