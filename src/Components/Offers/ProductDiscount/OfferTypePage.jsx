@@ -318,6 +318,64 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
 
 function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByCat, ensureSubs }) {
   const [pickerIndex, setPickerIndex] = useState(null)
+  const [code, setCode] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [scanMsg, setScanMsg] = useState(null) // { kind: 'ok' | 'warn' | 'error', text }
+
+  // Scan or type a barcode: the API finds its category and sub-category, and the matching row is
+  // filled in and the barcode added to that row's custom group. A new row is added when needed.
+  const scan = async () => {
+    const barcode = code.trim()
+    if (!barcode || scanning) return
+    setScanning(true)
+    setScanMsg(null)
+    try {
+      const p = await request(`${GROUP_API}/products/lookup?barcode=${encodeURIComponent(barcode)}`)
+      const where = `${p.categoryName} / ${p.subCategoryName}`
+      const catId = String(p.categoryId)
+      const subId = String(p.subCategoryId)
+      const at = slots.findIndex((s) => String(s.subCategoryId) === subId)
+
+      if (at >= 0 && slots[at].isGroup && slots[at].barcodes.includes(p.barcode)) {
+        setScanMsg({ kind: 'warn', text: `${p.barcode} is already added (${where})` })
+        return
+      }
+      if (at >= 0 && slots[at].isGroup && slots[at].barcodes.length >= MAX_GROUP_BARCODES) {
+        setScanMsg({ kind: 'warn', text: `A group can hold at most ${MAX_GROUP_BARCODES} barcodes` })
+        return
+      }
+
+      if (at >= 0) {
+        // this sub-category already has a row: add the barcode to its custom group
+        onChange(
+          slots.map((s, i) =>
+            i === at ? { ...s, isGroup: true, barcodes: [...(s.isGroup ? s.barcodes : []), p.barcode] } : s
+          )
+        )
+      } else {
+        const blank = slots.findIndex((s) => !s.categoryId && !s.subCategoryId)
+        if (blank < 0 && slots.length >= MAX_SLOTS) {
+          setScanMsg({ kind: 'warn', text: `You can add at most ${MAX_SLOTS} rows` })
+          return
+        }
+        const row = { ...emptySlot(), categoryId: catId, subCategoryId: subId, isGroup: true, barcodes: [p.barcode] }
+        onChange(
+          blank >= 0
+            ? slots.map((s, i) => (i === blank ? { ...row, qty: s.qty } : s))
+            : [...slots, row]
+        )
+        ensureSubs(catId)
+      }
+
+      setPickerIndex(null)
+      setCode('')
+      setScanMsg({ kind: 'ok', text: `Added ${p.barcode} · ${where}` })
+    } catch (e) {
+      setScanMsg({ kind: 'error', text: e.message })
+    } finally {
+      setScanning(false)
+    }
+  }
 
   const update = (i, patch) =>
     onChange(slots.map((s, idx) => (idx === i ? { ...s, ...patch } : s)))
@@ -345,6 +403,27 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
         </span>
       </div>
       {hint && <p className="of-hint">{hint}</p>}
+
+      <div className="of-scan">
+        <input
+          className="of-input"
+          type="text"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault() // Enter must not save the whole offer
+            scan()
+          }}
+          placeholder="Scan or type a barcode to add it"
+          aria-label="Scan or type a barcode"
+          autoComplete="off"
+        />
+        <button type="button" className="of-solid-btn" onClick={scan} disabled={scanning || !code.trim()}>
+          {scanning ? 'Checking…' : 'Add'}
+        </button>
+      </div>
+      {scanMsg && <p className={`of-msg of-msg--${scanMsg.kind}`}>{scanMsg.text}</p>}
 
       {slots.map((s, i) => {
         const subs = s.categoryId ? subsByCat[s.categoryId] : null
@@ -801,7 +880,7 @@ export function OfferTypePage({ config, onBack }) {
 
           <SlotEditor
             title={config.hasGet ? 'BUY — customer buys' : 'Applies to'}
-            hint={`Pick a category, then a sub-category${config.hideQty ? '' : ' and how many units are needed'}. To include only some products, choose “Create custom group” and scan or tick the barcodes.`}
+            hint={`Scan a barcode and its category and sub-category are filled in for you, or pick them yourself${config.hideQty ? '' : ' and set how many units are needed'}. Scanned barcodes form a custom group.`}
             hideQty={config.hideQty}
             slots={buySlots}
             onChange={setBuySlots}
@@ -813,7 +892,7 @@ export function OfferTypePage({ config, onBack }) {
           {config.hasGet && (
             <SlotEditor
               title="GET — customer receives"
-              hint="The sub-categories (or custom groups) and quantities the customer gets."
+              hint="Scan the barcodes the customer gets, or pick the sub-categories and quantities yourself."
               slots={getSlots}
               onChange={setGetSlots}
               categories={categories}
