@@ -85,3 +85,8 @@ html[data-theme] .pos-shell :is(.bs-action--list, .bs-small-button, .bs-pay-butt
   background: var(--pos-btn) !important; color: #fff !important; }
 html[data-theme] .pos-shell :is(.bs-action--save, .bs-header-button, .pos-settings-themes button[aria-pressed="false"]) {
   background: var(--pos-btn-soft) !important; color: var(--pos-btn-soft-text) !important; }
+
+/* KyzenPos wallpaper behind the product list */
+.pos-shell .pdt-product-listing { position: relative; isolation: isolate; }
+.pos-shell .pdt-product-listing::before { content: "KyzenPos"; position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; pointer-events: none;
+  font: 800 clamp(3rem, 6vw, 7rem) 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.03em; color: var(--acc, #4f46d8); opacity: 0.16; }

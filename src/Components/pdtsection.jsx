@@ -83,39 +83,36 @@ function ProductListing({ products, loading, fetchError, onAddToCart, display })
     );
   };
 
-  const filteredProducts = products.filter((product) =>
-    (product.productName ?? '').toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Only pinned products are listed. Searching by name or barcode finds the others,
+  // so they can be added to the bill or pinned.
+  const term = searchTerm.trim().toLowerCase();
+  const shown = term
+    ? products.filter((p) => `${p.productName ?? ''} ${p.barcode ?? ''}`.toLowerCase().includes(term))
+    : pinned;
 
   return (
     <div className="pdt-product-listing">
       <div className="pdt-listing-header">
-        <h2 className="pdt-heading">Current Listings</h2>
+        <h2 className="pdt-heading">{term ? 'Search results' : 'Pinned products'}</h2>
       </div>
 
       <div className="pdt-listing-body">
-        {pinned.length > 0 && (
-          <section className="pdt-pinned">
-            <h3>Pinned products</h3>
-            <div className="pdt-grid" style={gridStyle}>{pinned.map(renderCard)}</div>
-          </section>
+        <input
+          type="text"
+          placeholder="Search by name or barcode to find or pin a product"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="pdt-search-input"
+        />
+        {loading && <p className="pdt-status-text">Loading products...</p>}
+        {fetchError && <p className="pdt-error-text">{fetchError}</p>}
+        {!loading && !fetchError && (
+          shown.length > 0
+            ? <div className="pdt-grid" style={gridStyle}>{shown.map(renderCard)}</div>
+            : <p className="pdt-status-text">
+                {term ? 'No products match your search.' : 'No pinned products yet. Search for a product and press Pin.'}
+              </p>
         )}
-            <input
-              type="text"
-              placeholder="Search listings..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pdt-search-input"
-            />
-            {loading && <p className="pdt-status-text">Loading products...</p>}
-            {fetchError && <p className="pdt-error-text">{fetchError}</p>}
-            {!loading && !fetchError && (
-              <div className="pdt-grid" style={gridStyle}>
-                {filteredProducts.length > 0
-                  ? filteredProducts.map(renderCard)
-                  : <p className="pdt-status-text">No products match your search.</p>}
-              </div>
-            )}
       </div>
     </div>
   );
