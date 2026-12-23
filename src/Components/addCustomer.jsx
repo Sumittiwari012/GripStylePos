@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import './payment.css'; // same window style as Payment
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
@@ -51,131 +52,48 @@ function AddCustomer({ onClose, onCustomerAdded }) {
   };
 
   return (
-    <div style={styles.overlay}>
-      <div style={styles.modalWindow}>
-        <button style={styles.closeButton} onClick={onClose}>&times;</button>
+    <div className="pm pm-overlay">
+      <div className="pm-window pm-window--small">
+        <button type="button" className="pm-close" aria-label="Close" onClick={onClose}>&times;</button>
 
-        <h2 style={styles.title}>Add New Customer</h2>
+        <h2 className="pm-title">Add new customer</h2>
 
-        <form onSubmit={handleSave} style={styles.form}>
-
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Customer Name</label>
+        <form onSubmit={handleSave} className="pm-form">
+          <label className="pm-label">
+            Customer name
             <input
               type="text"
               name="name"
               placeholder="e.g. John Doe"
               value={customerInfo.name}
               onChange={handleChange}
-              style={styles.input}
+              className="pm-input"
               required
             />
-          </div>
+          </label>
 
-          <div style={styles.inputGroup}>
-            <label style={styles.label}>Phone Number</label>
+          <label className="pm-label">
+            Phone number
             <input
               type="tel"
               name="phone"
               placeholder="e.g. +91 9876543210"
               value={customerInfo.phone}
               onChange={handleChange}
-              style={styles.input}
+              className="pm-input"
               required
             />
-          </div>
+          </label>
 
-          {error && <p style={styles.errorText}>{error}</p>}
+          {error && <p className="pm-error">{error}</p>}
 
-          <button type="submit" style={styles.saveButton} disabled={saving}>
-            {saving ? 'Saving...' : 'Save Customer'}
+          <button type="submit" className="pm-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Save customer'}
           </button>
-
         </form>
       </div>
     </div>
   );
 }
-
-// Inline styles for the Modal
-const styles = {
-  overlay: {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    width: '100vw',
-    height: '100vh',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', // Semi-transparent black
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 1000 // Ensures it sits on top of everything else
-  },
-  errorText: {
-    color: '#dc3545',
-    fontSize: '0.85rem',
-    margin: 0
-  },
-  modalWindow: {
-    backgroundColor: '#fff',
-    padding: '30px',
-    borderRadius: '8px',
-    width: '90%',
-    maxWidth: '400px',
-    boxShadow: '0 4px 15px rgba(0, 0, 0, 0.2)',
-    position: 'relative' // Needed to position the close button absolutely
-  },
-  closeButton: {
-    position: 'absolute',
-    top: '15px',
-    right: '15px',
-    background: 'none',
-    border: 'none',
-    fontSize: '1.5rem',
-    cursor: 'pointer',
-    color: '#666',
-    lineHeight: '1'
-  },
-  title: {
-    margin: '0 0 20px 0',
-    fontSize: '1.4rem',
-    color: '#333'
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '15px'
-  },
-  inputGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '5px'
-  },
-  label: {
-    fontWeight: 'bold',
-    fontSize: '0.9rem',
-    color: '#555'
-  },
-  input: {
-    padding: '10px',
-    borderRadius: '4px',
-    border: '1px solid #ccc',
-    fontSize: '1rem',
-    width: '100%',
-    boxSizing: 'border-box',
-    fontFamily: 'inherit'
-  },
-  saveButton: {
-    marginTop: '10px',
-    padding: '12px',
-    backgroundColor: '#28a745',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    fontWeight: 'bold',
-    fontSize: '1rem'
-  }
-};
 
 export default AddCustomer;
