@@ -5,6 +5,7 @@ import {
   warmScreenCache
 } from './customerDisplay';
 import { comDisplay, useComDisplay } from './comDisplay';
+import './payment.css';
 
 const PAYMENT_METHODS = ['Cash', 'Card', 'UPI', 'WALLET'];
 
@@ -332,38 +333,38 @@ function Payment({
   };
 
   return (
-    <div style={styles.overlay}>
-      <div style={styles.modalWindow}>
-        <button style={styles.closeButton} onClick={onClose}>&times;</button>
+    <div className="pm pm-overlay">
+      <div className="pm-window">
+        <button className="pm-close" onClick={onClose}>&times;</button>
 
-        <h2 style={styles.title}>Payment — #{invoiceNumber}</h2>
+        <h2 className="pm-title">Payment — #{invoiceNumber}</h2>
 
-        <div style={styles.amountSummary}>
-          <div style={styles.amountRow}>
+        <div className="pm-summary">
+          <div className="pm-row">
             <span>Payable Amount:</span>
             <strong>₹{payableAmount.toFixed(2)}</strong>
           </div>
-          <div style={styles.amountRow}>
+          <div className="pm-row">
             <span>Paid:</span>
             <span>₹{amountPaid.toFixed(2)}</span>
           </div>
           {walletBalance > 0 && (
-            <div style={styles.amountRow}>
+            <div className="pm-row">
               <span>Wallet Available:</span>
               <span>₹{walletRemaining.toFixed(2)}</span>
             </div>
           )}
-          <div style={{ ...styles.amountRow, ...styles.remainingRow }}>
+          <div className="pm-row pm-remaining">
             <span>Remaining:</span>
-            <strong style={{ color: isFullyPaid ? '#28a745' : '#dc3545' }}>
+            <strong className={isFullyPaid ? 'pm-ok' : 'pm-bad'}>
               ₹{remaining.toFixed(2)}
             </strong>
           </div>
         </div>
 
         {!isFullyPaid && (
-          <div style={styles.entryForm}>
-            <div style={styles.methodRow}>
+          <div className="pm-form">
+            <div className="pm-methods">
               {PAYMENT_METHODS.map((m) => {
                 const isWalletDisabled = m === 'WALLET' && walletRemaining <= 0.001;
                 return (
@@ -371,20 +372,20 @@ function Payment({
                     key={m}
                     onClick={() => handleSelectMethod(m)}
                     disabled={isWalletDisabled}
-                    style={{
-                      ...styles.methodButton,
-                      ...(method === m ? styles.methodButtonActive : {}),
-                      ...(isWalletDisabled ? styles.methodButtonDisabled : {}),
-                    }}
+                    type="button"
+                    className="pm-method"
+                    aria-pressed={method === m}
                   >
-                    {m === 'WALLET' ? `WALLET (₹${walletRemaining.toFixed(2)})` : m}
+                    <i aria-hidden="true">{{ Cash: '💵', Card: '💳', UPI: '📱', WALLET: '👛' }[m]}</i>
+                    {m === 'WALLET' ? 'Wallet' : m}
+                    {m === 'WALLET' && <small>₹{walletRemaining.toFixed(2)}</small>}
                   </button>
                 );
               })}
             </div>
 
             {method === 'Cash' && (
-              <label style={styles.fieldLabel}>
+              <label className="pm-label">
                 Cash received from customer (₹)
                 <input
                   type="number"
@@ -392,14 +393,14 @@ function Payment({
                   placeholder="e.g. 500 (leave blank if exact)"
                   value={cashReceived}
                   onChange={(e) => { setCashReceived(e.target.value); setError(''); }}
-                  style={styles.amountInput}
+                  className="pm-input"
                 />
               </label>
             )}
 
-            {method === 'Cash' && <span style={styles.fieldLabel}>Amount to deduct from bill (₹)</span>}
+            {method === 'Cash' && <span className="pm-label">Amount to deduct from bill (₹)</span>}
 
-            <div style={styles.inputRow}>
+            <div className="pm-inline">
               {isAutoAmount ? (
                 // Card / UPI: the remaining amount, filled in automatically (not editable)
                 <input
@@ -408,7 +409,7 @@ function Payment({
                   readOnly
                   tabIndex={-1}
                   title="The remaining amount is used automatically"
-                  style={{ ...styles.amountInput, ...styles.amountInputLocked }}
+                  className="pm-input pm-locked"
                 />
               ) : (
                 // Cash / WALLET: starts with the remaining amount, can be edited
@@ -417,26 +418,26 @@ function Payment({
                   placeholder="Amount"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
-                  style={styles.amountInput}
+                  className="pm-input"
                 />
               )}
               {!isAutoAmount && (
-                <button onClick={handlePayFull} style={styles.fullButton}>Pay Full</button>
+                <button onClick={handlePayFull} className="pm-secondary">Pay Full</button>
               )}
-              <button onClick={handleAddPayment} style={styles.addButton} disabled={otpSending || (method === 'UPI' && requireCom && !com.connected)}>
+              <button onClick={handleAddPayment} className="pm-primary" disabled={otpSending || (method === 'UPI' && requireCom && !com.connected)}>
                 {otpSending && method === 'WALLET' ? 'Sending OTP...' : 'Pay'}
               </button>
             </div>
 
             {cashChange != null && (
-              <div style={{ ...styles.changeRow, color: cashChange < 0 ? '#dc3545' : '#155724' }}>
+              <div className={`pm-change ${cashChange < 0 ? 'pm-bad' : 'pm-ok'}`}>
                 <span>{cashChange < 0 ? 'Short by:' : 'Change to return:'}</span>
                 <strong>₹{Math.abs(cashChange).toFixed(2)}</strong>
               </div>
             )}
 
             {isAutoAmount && (
-              <p style={styles.autoHint}>
+              <p className="pm-hint">
                 {method === 'UPI'
                   ? `Pay shows the QR for the remaining ₹${remainingRounded.toFixed(2)}.`
                   : `Card collects the full remaining ₹${remainingRounded.toFixed(2)}.`}
@@ -444,42 +445,38 @@ function Payment({
             )}
 
             {method === 'UPI' && requireCom && !com.connected && (
-              <p style={styles.errorText}>
+              <p className="pm-error">
                 UPI is blocked: the COM display is not connected. Close this window, connect it
                 in Display settings, then open payment again.
               </p>
             )}
 
-            {error && <p style={styles.errorText}>{error}</p>}
+            {error && <p className="pm-error">{error}</p>}
           </div>
         )}
 
         {payments.length > 0 && (
-          <div style={styles.paymentsList}>
-            <h3 style={styles.subTitle}>Payments Made</h3>
+          <div className="pm-list">
+            <h3 className="pm-sub">Payments Made</h3>
             {payments.map((p, i) => (
-              <div key={i} style={styles.paymentRow}>
+              <div key={i} className="pm-paid">
                 <span>
                   {p.method}
                   {p.change > 0 && (
-                    <small style={styles.paymentNote}>
+                    <small className="pm-note">
                       Received ₹{p.received.toFixed(2)} · Change ₹{p.change.toFixed(2)}
                     </small>
                   )}
                 </span>
                 <span>₹{p.amount.toFixed(2)}</span>
-                <button onClick={() => handleRemovePayment(i)} style={styles.removeButton}>&times;</button>
+                <button onClick={() => handleRemovePayment(i)} className="pm-remove">&times;</button>
               </div>
             ))}
           </div>
         )}
 
         <button
-          style={{
-            ...styles.confirmButton,
-            backgroundColor: isFullyPaid ? '#28a745' : '#6c757d',
-            opacity: isSubmitting ? 0.7 : 1,
-          }}
+          className={`pm-confirm${isFullyPaid ? ' pm-confirm--ready' : ''}`}
           onClick={handleConfirm}
           disabled={isSubmitting}
         >
@@ -488,11 +485,11 @@ function Payment({
       </div>
 
       {otpModalOpen && (
-        <div style={styles.otpOverlay}>
-          <div style={styles.otpWindow}>
-            <button style={styles.closeButton} onClick={handleCancelOtp}>&times;</button>
-            <h3 style={styles.title}>Verify OTP</h3>
-            <p style={styles.otpHint}>
+        <div className="pm pm-overlay pm-overlay--top">
+          <div className="pm-window pm-window--small">
+            <button className="pm-close" onClick={handleCancelOtp}>&times;</button>
+            <h3 className="pm-title">Verify OTP</h3>
+            <p className="pm-hint">
               An OTP was sent to the customer's WhatsApp for invoice #{invoiceNumber}.
               Enter it below to confirm the wallet payment of ₹{pendingWalletAmount?.toFixed(2)}.
             </p>
@@ -502,16 +499,16 @@ function Payment({
               placeholder="Enter 4-digit OTP"
               value={otpInput}
               onChange={(e) => setOtpInput(e.target.value)}
-              style={styles.amountInput}
+              className="pm-input"
               maxLength={4}
               autoFocus
             />
-            {otpError && <p style={styles.errorText}>{otpError}</p>}
-            <div style={styles.otpButtonRow}>
-              <button onClick={handleCancelOtp} style={styles.fullButton} disabled={otpVerifying}>
+            {otpError && <p className="pm-error">{otpError}</p>}
+            <div className="pm-inline pm-end">
+              <button onClick={handleCancelOtp} className="pm-secondary" disabled={otpVerifying}>
                 Cancel
               </button>
-              <button onClick={handleVerifyOtp} style={styles.addButton} disabled={otpVerifying}>
+              <button onClick={handleVerifyOtp} className="pm-primary" disabled={otpVerifying}>
                 {otpVerifying ? 'Checking...' : 'Check'}
               </button>
             </div>
@@ -520,16 +517,16 @@ function Payment({
       )}
 
       {changeDue && (
-        <div style={styles.otpOverlay}>
-          <div style={{ ...styles.otpWindow, textAlign: 'center' }}>
-            <h3 style={styles.title}>Return change</h3>
-            <div style={styles.changeBig}>₹{changeDue.change.toFixed(2)}</div>
-            <p style={styles.otpHint}>
+        <div className="pm pm-overlay pm-overlay--top">
+          <div className="pm-window pm-window--small pm-center">
+            <h3 className="pm-title">Return change</h3>
+            <div className="pm-big">₹{changeDue.change.toFixed(2)}</div>
+            <p className="pm-hint">
               Received ₹{changeDue.received.toFixed(2)} − cash payment ₹{changeDue.amount.toFixed(2)}
               <br />
               Bill remaining: ₹{remaining.toFixed(2)}
             </p>
-            <button onClick={() => setChangeDue(null)} style={styles.addButton} autoFocus>
+            <button onClick={() => setChangeDue(null)} className="pm-primary" autoFocus>
               Change returned
             </button>
           </div>
@@ -550,105 +547,5 @@ function Payment({
     </div>
   );
 }
-
-const styles = {
-  overlay: {
-    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', display: 'flex',
-    justifyContent: 'center', alignItems: 'center', zIndex: 1000,
-  },
-  modalWindow: {
-    backgroundColor: '#fff', padding: '30px', borderRadius: '8px',
-    width: '90%', maxWidth: '420px', boxShadow: '0 4px 15px rgba(0, 0, 0, 0.2)',
-    position: 'relative',
-  },
-  otpOverlay: {
-    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-    backgroundColor: 'rgba(0, 0, 0, 0.6)', display: 'flex',
-    justifyContent: 'center', alignItems: 'center', zIndex: 1100,
-  },
-  otpWindow: {
-    backgroundColor: '#fff', padding: '25px', borderRadius: '8px',
-    width: '90%', maxWidth: '340px', boxShadow: '0 4px 15px rgba(0, 0, 0, 0.25)',
-    position: 'relative',
-  },
-  otpHint: { fontSize: '0.85rem', color: '#555', margin: '0 0 15px 0', lineHeight: 1.4 },
-  otpButtonRow: { display: 'flex', gap: '8px', marginTop: '12px' },
-  closeButton: {
-    position: 'absolute', top: '15px', right: '15px', background: 'none',
-    border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#666', lineHeight: '1',
-  },
-  title: { margin: '0 0 20px 0', fontSize: '1.3rem', color: '#333' },
-  subTitle: { margin: '15px 0 8px 0', fontSize: '1rem', color: '#333' },
-  amountSummary: {
-    backgroundColor: '#f8f9fa', borderRadius: '6px', padding: '12px', marginBottom: '15px',
-  },
-  amountRow: {
-    display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem',
-    color: '#555', marginBottom: '6px',
-  },
-  remainingRow: {
-    borderTop: '1px dashed #ccc', paddingTop: '6px', marginBottom: 0, fontSize: '1rem',
-  },
-  entryForm: { display: 'flex', flexDirection: 'column', gap: '10px' },
-  methodRow: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
-  methodButton: {
-    padding: '8px 14px', border: '1px solid #ccc', borderRadius: '20px',
-    backgroundColor: '#fff', cursor: 'pointer', fontSize: '0.85rem',
-  },
-  methodButtonActive: {
-    backgroundColor: '#007bff', color: '#fff', borderColor: '#007bff',
-  },
-  methodButtonDisabled: {
-    opacity: 0.5, cursor: 'not-allowed',
-  },
-  inputRow: { display: 'flex', gap: '8px' },
-  displayRow: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
-    fontSize: '0.8rem', color: '#555',
-  },
-  baudSelect: {
-    padding: '8px 6px', border: '1px solid #ccc', borderRadius: '4px',
-    fontSize: '0.8rem', backgroundColor: '#fff',
-  },
-  amountInput: {
-    flex: 1, padding: '10px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '1rem',
-  },
-  amountInputLocked: {
-    backgroundColor: '#f1f3f5', color: '#333', cursor: 'not-allowed', fontWeight: 'bold',
-  },
-  autoHint: { margin: 0, fontSize: '0.8rem', color: '#6c757d' },
-  fullButton: {
-    padding: '10px 12px', backgroundColor: '#eee', border: '1px solid #ccc',
-    borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', whiteSpace: 'nowrap',
-  },
-  addButton: {
-    padding: '10px 16px', backgroundColor: '#28a745', color: '#fff',
-    border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold',
-  },
-  fieldLabel: {
-    display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem', color: '#555',
-  },
-  changeRow: {
-    display: 'flex', justifyContent: 'space-between', padding: '8px 10px',
-    backgroundColor: '#f8f9fa', borderRadius: '4px', fontSize: '1rem',
-  },
-  changeBig: { fontSize: '2.2rem', fontWeight: 'bold', color: '#28a745', marginBottom: '10px' },
-  paymentNote: { display: 'block', color: '#6c757d', fontSize: '0.75rem' },
-  errorText: { color: '#dc3545', fontSize: '0.85rem', margin: 0 },
-  paymentsList: { marginTop: '10px' },
-  paymentRow: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '8px 10px', backgroundColor: '#fafafa', borderRadius: '4px', marginBottom: '6px',
-    fontSize: '0.9rem',
-  },
-  removeButton: {
-    background: 'none', border: 'none', color: '#dc3545', fontSize: '1.1rem', cursor: 'pointer',
-  },
-  confirmButton: {
-    marginTop: '15px', width: '100%', padding: '12px', color: '#fff',
-    border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '1rem',
-  },
-};
 
 export default Payment;
