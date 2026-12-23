@@ -42,6 +42,11 @@ function DeviceSettings() {
           </button>
         </div>
       )}
+      {com.supported && (
+        <button type="button" disabled={!com.connected} onClick={() => comDisplay.showWelcome()}>
+          Show welcome screen
+        </button>
+      )}
       {com.error && !com.connected && <p style={{ color: '#dc2626' }}>{com.error}</p>}
 
       <label>
