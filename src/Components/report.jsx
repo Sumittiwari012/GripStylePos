@@ -1,24 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ResponsiveContainer,
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
+  PieChart,
+  Pie,
+  Cell,
   BarChart,
   Bar,
   XAxis,
   YAxis,
   CartesianGrid,
-  Tooltip,
-  Legend
+  Tooltip
 } from 'recharts';
+import './report.css';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
 const METHOD_META = {
-  Cash: { key: 'cash', color: '#28a745' },
-  Card: { key: 'card', color: '#007bff' },
-  UPI: { key: 'upi', color: '#ffc107' },
-  Wallet: { key: 'wallet', color: '#6f42c1' }
+  Cash: { key: 'cash', color: '#f59e0b' },
+  Card: { key: 'card', color: 'var(--acc, #06b6d4)' },
+  UPI: { key: 'upi', color: '#8b5cf6' },
+  Wallet: { key: 'wallet', color: '#10b981' }
 };
 
 const formatDateForApi = (date) => {
@@ -224,13 +227,14 @@ function Report() {
     return Object.values(byDate).sort((a, b) => (a.date > b.date ? 1 : -1));
   }, [reportData]);
 
-  const ChartComponent = chartType === 'line' ? LineChart : BarChart;
+  const money = (value) => `₹${Number(value ?? 0).toFixed(2)}`;
 
-  // Wallet payments are drawn from a balance that was already counted as
-  // revenue when the wallet was originally topped up, so including it again
-  // here would double-count that money. Subtract it from the raw API total.
-  const walletAmount = Number(reportData?.wallet?.totalAmount ?? 0);
-  const netTotalCollected = Number(reportData?.totalCollected ?? 0) - walletAmount;
+  // Amounts by method for the donut (Cash amounts are never shown)
+  const breakdown = CHART_METHODS.map(([label, meta]) => ({
+    name: label,
+    color: meta.color,
+    value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
+  }));
 
   const settlementButtonLabel = checkingStatus
     ? 'Checking...'
@@ -242,443 +246,152 @@ function Report() {
     ? 'Settled'
     : 'Settlement';
 
+  const axes = (
+    <>
+      <CartesianGrid vertical={false} />
+      <XAxis dataKey="date" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
+      <YAxis tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v}`} />
+      <Tooltip formatter={money} />
+    </>
+  );
+
   return (
-    <div style={styles.page}>
-      <div style={styles.headerRow}>
-        <h2 style={styles.pageTitle}>Payments Report</h2>
+    <div className="rp">
+      <header className="rp-head">
+        <div>
+          <h2>Payments report</h2>
+          <p>Collections by payment method for this counter.</p>
+        </div>
+        {!pettyCashLoading && !pettyCashError && pettyCashInfo?.pettyCash != null && (
+          <span className="rp-petty">Petty cash <strong>{money(pettyCashInfo.pettyCash)}</strong></span>
+        )}
         <button
-          style={{
-            ...styles.settlementButton,
-            ...(checkingStatus || settlementStatus === 'pending' ? styles.settlementButtonDisabled : {}),
-            ...(settlementStatus === 'completed' ? styles.settlementButtonSettled : {})
-          }}
+          type="button"
+          className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
           onClick={handleSettlement}
           disabled={settling || checkingStatus || settlementStatus !== 'none'}
         >
           {settlementButtonLabel}
         </button>
-      </div>
+      </header>
 
-      {settleMessage && <p style={styles.settleMessage}>{settleMessage}</p>}
+      {settleMessage && <p role="status">{settleMessage}</p>}
+      {pettyCashError && <p className="rp-error">{pettyCashError}</p>}
 
-      {/* ── Petty cash for this session (read-only) ── */}
-      {!pettyCashLoading && !pettyCashError && pettyCashInfo?.pettyCash != null && (
-        <div style={styles.pettyCashBanner}>
-          <span style={styles.pettyCashLabel}>Petty Cash</span>
-          <span style={styles.pettyCashAmount}>₹{Number(pettyCashInfo.pettyCash).toFixed(2)}</span>
-        </div>
-      )}
-      {pettyCashError && <p style={styles.errorText}>{pettyCashError}</p>}
-
-      {/* ── Date range controls ── */}
-      <div style={styles.filterBar}>
-        <div style={styles.filterField}>
-          <label style={styles.label}>From</label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            style={styles.dateInput}
-          />
-        </div>
-        <div style={styles.filterField}>
-          <label style={styles.label}>To</label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            style={styles.dateInput}
-          />
-        </div>
-        <button
-          style={styles.primaryButton}
-          onClick={() => fetchReport()}
-          disabled={isLoading}
-        >
-          {isLoading ? 'Loading...' : 'Get Report'}
+      <div className="rp-panel rp-filter">
+        <label>From <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+        <label>To <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+        <button type="button" className="rp-primary" onClick={() => fetchReport()} disabled={isLoading}>
+          {isLoading ? 'Loading...' : 'Get report'}
         </button>
       </div>
 
-      {error && <p style={styles.errorText}>{error}</p>}
+      {error && <p className="rp-error">{error}</p>}
 
       {reportData && (
         <>
-          {/* ── 4 payment method cards (Cash shows only its transaction count, no amount) ── */}
-          <div style={styles.summaryGrid}>
+          <div className="rp-kpis">
             {Object.entries(METHOD_META).map(([label, meta]) => {
-              const section = reportData[meta.key];
+              const count = reportData[meta.key]?.transactionCount ?? 0;
               return (
-                <div key={label} style={styles.summaryCard}>
-                  <div style={{ ...styles.summaryCardBar, backgroundColor: meta.color }} />
-                  <div style={styles.summaryCardBody}>
-                    <span style={styles.summaryCardLabel}>{label}</span>
-                    {label !== 'Cash' && (
-                      <span style={styles.summaryCardAmount}>
-                        ₹{Number(section?.totalAmount ?? 0).toFixed(2)}
-                      </span>
-                    )}
-                    <span style={styles.summaryCardCount}>
-                      {section?.transactionCount ?? 0} transaction{(section?.transactionCount ?? 0) === 1 ? '' : 's'}
-                    </span>
-                  </div>
+                <div key={label} className="rp-panel rp-kpi" style={{ '--c': meta.color }}>
+                  <i aria-hidden="true">{{ Cash: '💵', Card: '💳', UPI: '📱', Wallet: '👛' }[label]}</i>
+                  <span>{label}</span>
+                  <strong>{label === 'Cash' ? count : money(reportData[meta.key]?.totalAmount)}</strong>
+                  <small>{label === 'Cash' ? `transaction${count === 1 ? '' : 's'}` : `${count} transaction${count === 1 ? '' : 's'}`}</small>
                 </div>
               );
             })}
           </div>
 
-          <div style={styles.totalRow}>
-           
-          </div>
-          <p style={styles.totalNote}>
-            Excludes ₹{walletAmount.toFixed(2)} in wallet payments (already counted when the wallet was funded).
-          </p>
-
-          {/* ── Invoice-level breakdown per method (Cash shows only a count, no invoices) ── */}
-          <div style={styles.detailGrid}>
-            {Object.entries(METHOD_META).map(([label, meta]) => {
-              const section = reportData[meta.key];
-              const invoices = section?.invoices ?? [];
-              return (
-                <div key={label} style={styles.detailCard}>
-                  <h3 style={{ ...styles.detailTitle, color: meta.color }}>{label}</h3>
-                  {label === 'Cash' ? (
-                    // Cash: no invoice-level details, the card above already shows the count
-                    <p style={styles.emptyText}>
-                      {invoices.length === 0
-                        ? 'No transactions.'
-                        : `${invoices.length} cash transaction${invoices.length === 1 ? '' : 's'}.`}
-                    </p>
-                  ) : invoices.length === 0 ? (
-                    <p style={styles.emptyText}>No transactions.</p>
-                  ) : (
-                    <div style={styles.invoiceList}>
-                      {invoices.map((inv, idx) => (
-                        <div key={`${inv.invoiceNumber}-${idx}`} style={styles.invoiceRow}>
-                          <span style={styles.invoiceNumber}>{inv.invoiceNumber}</span>
-                          <span style={styles.invoiceDate}>
-                            {(inv.paymentDate || '').slice(0, 10)}
-                          </span>
-                          <span style={styles.invoiceAmount}>₹{Number(inv.amountPaid).toFixed(2)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+          <div className="rp-charts">
+            <section className="rp-panel">
+              <div className="rp-title">
+                <div>
+                  <h3>Sales trend</h3>
+                  <p>Card, UPI and wallet by date</p>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* ── Graph toggle + single combined chart ── */}
-          <div style={styles.chartSection}>
-            <div style={styles.chartHeader}>
-              <h3 style={styles.sectionTitle}>Trend</h3>
-              <div style={styles.toggleGroup}>
-                <button
-                  style={{
-                    ...styles.toggleButton,
-                    ...(chartType === 'bar' ? styles.toggleButtonActive : {})
-                  }}
-                  onClick={() => setChartType('bar')}
-                >
-                  Bar
-                </button>
-                <button
-                  style={{
-                    ...styles.toggleButton,
-                    ...(chartType === 'line' ? styles.toggleButtonActive : {})
-                  }}
-                  onClick={() => setChartType('line')}
-                >
-                  Line
-                </button>
+                <div className="rp-toggle">
+                  {[['bar', 'Bar'], ['line', 'Line']].map(([value, text]) => (
+                    <button type="button" key={value} aria-pressed={chartType === value} onClick={() => setChartType(value)}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-
-            {chartData.length === 0 ? (
-              <p style={styles.emptyText}>No data to chart for this range.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height={360}>
-                <ChartComponent data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip formatter={(value) => `₹${Number(value).toFixed(2)}`} />
-                  <Legend />
-                  {CHART_METHODS.map(([label, meta]) =>
-                    chartType === 'line' ? (
-                      <Line
-                        key={label}
-                        type="monotone"
-                        dataKey={label}
-                        stroke={meta.color}
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                    ) : (
-                      <Bar key={label} dataKey={label} fill={meta.color} radius={[4, 4, 0, 0]} />
-                    )
+              {chartData.length === 0 ? (
+                <p className="rp-empty">No data to chart for this range.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={280}>
+                  {chartType === 'line' ? (
+                    <AreaChart data={chartData}>
+                      {axes}
+                      {CHART_METHODS.map(([label, meta]) => (
+                        <Area key={label} type="monotone" dataKey={label} stroke={meta.color} fill={meta.color} fillOpacity={0.16} strokeWidth={3} dot={{ r: 4 }} />
+                      ))}
+                    </AreaChart>
+                  ) : (
+                    <BarChart data={chartData}>
+                      {axes}
+                      {CHART_METHODS.map(([label, meta]) => (
+                        <Bar key={label} dataKey={label} fill={meta.color} radius={[8, 8, 0, 0]} maxBarSize={36} />
+                      ))}
+                    </BarChart>
                   )}
-                </ChartComponent>
-              </ResponsiveContainer>
-            )}
+                </ResponsiveContainer>
+              )}
+            </section>
+
+            <section className="rp-panel">
+              <h3>Payment breakdown</h3>
+              <p>Split across card, UPI and wallet</p>
+              {breakdown.some((b) => b.value > 0) ? (
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie data={breakdown} dataKey="value" innerRadius="70%" outerRadius="95%" stroke="none">
+                      {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
+                    </Pie>
+                    <Tooltip formatter={money} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="rp-empty">No payments to split.</p>
+              )}
+              {breakdown.map((b) => (
+                <div key={b.name} className="rp-legend">
+                  <span style={{ '--c': b.color }}>{b.name}</span>
+                  <strong>{money(b.value)}</strong>
+                </div>
+              ))}
+            </section>
+          </div>
+
+          <div className="rp-lists">
+            {CHART_METHODS.map(([label, meta]) => {
+              const invoices = reportData[meta.key]?.invoices ?? [];
+              return (
+                <section key={label} className="rp-panel">
+                  <h3>{label} invoices</h3>
+                  {invoices.length === 0 ? (
+                    <p className="rp-empty">No transactions.</p>
+                  ) : (
+                    <ul>
+                      {invoices.map((inv, idx) => (
+                        <li key={`${inv.invoiceNumber}-${idx}`}>
+                          <span>{inv.invoiceNumber}<small>{(inv.paymentDate || '').slice(0, 10)}</small></span>
+                          <strong>{money(inv.amountPaid)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
           </div>
         </>
       )}
     </div>
   );
 }
-
-const styles = {
-  page: {
-    padding: '24px',
-    maxWidth: '1100px',
-    margin: '0 auto',
-    fontFamily: 'inherit'
-  },
-  headerRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '8px'
-  },
-  pageTitle: {
-    margin: 0,
-    fontSize: '1.5rem'
-  },
-  settlementButton: {
-    padding: '10px 20px',
-    backgroundColor: '#dc3545',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    fontWeight: 'bold',
-    fontSize: '0.9rem'
-  },
-  settlementButtonDisabled: {
-    backgroundColor: '#999',
-    cursor: 'not-allowed'
-  },
-  settlementButtonSettled: {
-    backgroundColor: '#28a745',
-    cursor: 'not-allowed'
-  },
-  settleMessage: {
-    fontSize: '0.9rem',
-    color: '#28a745',
-    marginBottom: '15px'
-  },
-  pettyCashBanner: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    backgroundColor: '#fff8e1',
-    border: '1px solid #ffe082',
-    borderRadius: '6px',
-    padding: '10px 16px',
-    marginBottom: '15px',
-    fontSize: '0.9rem'
-  },
-  pettyCashLabel: {
-    color: '#666',
-    fontWeight: 'bold'
-  },
-  pettyCashAmount: {
-    fontWeight: 'bold',
-    color: '#222',
-    fontSize: '1rem'
-  },
-  filterBar: {
-    display: 'flex',
-    alignItems: 'flex-end',
-    gap: '15px',
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '6px',
-    padding: '15px',
-    marginBottom: '15px',
-    flexWrap: 'wrap'
-  },
-  filterField: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '4px'
-  },
-  label: {
-    fontSize: '0.8rem',
-    color: '#555',
-    fontWeight: 'bold'
-  },
-  dateInput: {
-    padding: '8px 10px',
-    border: '1px solid #ccc',
-    borderRadius: '4px',
-    fontSize: '0.9rem'
-  },
-  primaryButton: {
-    padding: '10px 20px',
-    backgroundColor: '#007bff',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    fontWeight: 'bold',
-    fontSize: '0.95rem'
-  },
-  errorText: {
-    color: '#dc3545',
-    fontSize: '0.9rem',
-    marginBottom: '15px'
-  },
-  summaryGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-    gap: '15px',
-    marginBottom: '15px'
-  },
-  summaryCard: {
-    display: 'flex',
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '6px',
-    overflow: 'hidden'
-  },
-  summaryCardBar: {
-    width: '6px'
-  },
-  summaryCardBody: {
-    display: 'flex',
-    flexDirection: 'column',
-    padding: '14px 16px',
-    gap: '4px'
-  },
-  summaryCardLabel: {
-    fontSize: '0.85rem',
-    color: '#666',
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: '0.03em'
-  },
-  summaryCardAmount: {
-    fontSize: '1.4rem',
-    fontWeight: 'bold',
-    color: '#222'
-  },
-  summaryCardCount: {
-    fontSize: '0.8rem',
-    color: '#888'
-  },
-  totalRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '6px',
-    padding: '14px 18px',
-    marginBottom: '20px',
-    fontSize: '1.1rem',
-    fontWeight: 'bold'
-  },
-  totalAmount: {
-    color: '#28a745'
-  },
-  totalNote: {
-    fontSize: '0.78rem',
-    color: '#888',
-    margin: '-14px 0 20px 0'
-  },
-  detailGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-    gap: '15px',
-    marginBottom: '25px'
-  },
-  detailCard: {
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '6px',
-    padding: '14px',
-    maxHeight: '280px',
-    display: 'flex',
-    flexDirection: 'column'
-  },
-  detailTitle: {
-    margin: '0 0 10px 0',
-    fontSize: '1rem',
-    borderBottom: '1px solid #eee',
-    paddingBottom: '8px'
-  },
-  invoiceList: {
-    overflowY: 'auto',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '6px'
-  },
-  invoiceRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    gap: '8px',
-    fontSize: '0.8rem',
-    color: '#444',
-    padding: '4px 0',
-    borderBottom: '1px dashed #f0f0f0'
-  },
-  invoiceNumber: {
-    flex: 2,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap'
-  },
-  invoiceDate: {
-    flex: 1,
-    color: '#999',
-    textAlign: 'center'
-  },
-  invoiceAmount: {
-    flex: 1,
-    textAlign: 'right',
-    fontWeight: 'bold'
-  },
-  emptyText: {
-    color: '#888',
-    fontStyle: 'italic',
-    fontSize: '0.85rem'
-  },
-  chartSection: {
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '6px',
-    padding: '18px'
-  },
-  chartHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '10px'
-  },
-  sectionTitle: {
-    margin: 0,
-    fontSize: '1.1rem'
-  },
-  toggleGroup: {
-    display: 'flex',
-    border: '1px solid #ccc',
-    borderRadius: '4px',
-    overflow: 'hidden'
-  },
-  toggleButton: {
-    padding: '6px 16px',
-    border: 'none',
-    backgroundColor: '#fff',
-    cursor: 'pointer',
-    fontSize: '0.85rem',
-    fontWeight: 'bold',
-    color: '#555'
-  },
-  toggleButtonActive: {
-    backgroundColor: '#007bff',
-    color: '#fff'
-  }
-};
 
 export default Report;

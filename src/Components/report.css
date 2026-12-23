@@ -1,0 +1,38 @@
+/* Report screen, after the Sales Analytics view of the liquid glass reference */
+html[data-theme][data-theme][data-theme] .pos-shell .pos-right > .pdt-content:has(.rp) { background: none; border: 0; box-shadow: none; padding: 0; }
+.rp { display: flex; flex-direction: column; gap: 16px; padding: 4px; color: var(--tx); }
+.rp h2, .rp h3, .rp p { margin: 0; }
+.rp h2 { font: 800 1.7rem 'Plus Jakarta Sans', sans-serif; }
+.rp h3 { font: 800 1rem 'Plus Jakarta Sans', sans-serif; }
+.rp p, .rp small, .rp-kpi span { color: var(--mut); font-size: .8rem; }
+.rp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rp-head > div { margin-right: auto; }
+.rp-panel { min-width: 0; padding: 20px; background: var(--glass); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shade), var(--shine); }
+.rp button { padding: 9px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--tx); font: 700 .82rem Inter, sans-serif; cursor: pointer; }
+.rp button:disabled { cursor: not-allowed; }
+.rp .rp-primary, .rp .rp-toggle button[aria-pressed="true"] { background: var(--pos-btn); color: #fff; }
+.rp .rp-settle { color: #fff; }
+.rp .rp-settle--none { background: #e11d48; }
+.rp .rp-settle--pending { background: #64748b; }
+.rp .rp-settle--completed { background: #15803d; }
+.rp-petty { padding: 9px 14px; border: 1px solid #f59e0b66; border-radius: 14px; background: #f59e0b1f; font-size: .82rem; }
+.rp-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; }
+.rp-filter label { display: flex; align-items: center; gap: 8px; font-size: .82rem; }
+.rp-filter input { padding: 7px 10px; }
+.rp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.rp-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.rp-kpi i { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 10px; border-radius: 16px; font-style: normal; background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+.rp-kpi strong { font: 800 1.5rem 'Plus Jakarta Sans', sans-serif; overflow-wrap: anywhere; }
+.rp-charts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.rp-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.rp-toggle { display: flex; gap: 6px; }
+.rp-legend { display: flex; justify-content: space-between; margin-top: 8px; padding: 7px 12px; border-radius: 12px; background: var(--field); font-size: .8rem; }
+.rp-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--c); }
+.rp-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.rp-lists ul { max-height: 220px; overflow-y: auto; margin: 10px 0 0; padding: 0; list-style: none; }
+.rp-lists li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .82rem; }
+.rp-lists li span { min-width: 0; overflow-wrap: anywhere; }
+.rp-lists li small { display: block; }
+.rp .rp-empty { padding: 20px 0; text-align: center; }
+.rp .rp-error { color: #f43f5e; }
+@media (max-width: 1100px) { .rp-charts { grid-template-columns: minmax(0, 1fr); } }
