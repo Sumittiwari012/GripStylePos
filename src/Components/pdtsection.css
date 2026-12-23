@@ -86,7 +86,12 @@ html[data-theme] .pos-shell :is(.bs-action--list, .bs-small-button, .bs-pay-butt
 html[data-theme] .pos-shell :is(.bs-action--save, .bs-header-button, .pos-settings-themes button[aria-pressed="false"]) {
   background: var(--pos-btn-soft) !important; color: var(--pos-btn-soft-text) !important; }
 
-/* KyzenPos wallpaper behind the product list */
+/* Kyzen wallpaper (file in the public folder) behind the product list. The mask fades its square edges. */
 .pos-shell .pdt-product-listing { position: relative; isolation: isolate; }
-.pos-shell .pdt-product-listing::before { content: "KyzenPos"; position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; pointer-events: none;
-  font: 800 clamp(3rem, 6vw, 7rem) 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.03em; color: var(--acc, #4f46d8); opacity: 0.16; }
+.pos-shell .pdt-product-listing::before { content: ""; position: absolute; inset: 0; margin: auto; z-index: -1; pointer-events: none;
+  width: min(100%, 720px); max-height: 100%; aspect-ratio: 1;
+  background: url("/Gemini_Generated_Image_ddb7cb8fc9b0405e.png") center / contain no-repeat;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  opacity: 0.45; }
+html[data-theme="light"] .pos-shell .pdt-product-listing::before { opacity: 0.3; }
