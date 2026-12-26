@@ -125,6 +125,20 @@ function PurchaseMasterList() {
     }
   ];
 
+  // Line items of one invoice, shown when its row is opened
+  const detailColumns = [
+    { key: 'productName', label: 'Product' },
+    { key: 'barcode', label: 'Barcode' },
+    { key: 'quantity', label: 'Qty' },
+    { key: 'mrp', label: 'MRP', render: row => `₹${Number(row.mrp).toFixed(2)}` },
+    { key: 'discount', label: 'Discount', render: row => `₹${Number(row.discount).toFixed(2)}` },
+    {
+      key: 'salePrice',
+      label: 'Sale Value',
+      render: row => `₹${(Number(row.salePrice) * Number(row.quantity)).toFixed(2)}`
+    }
+  ];
+
   // ── Guard: don't hit the API without a CounterId, it's a required param now ──
   if (!counterId) {
     return <p style={{ color: '#dc3545' }}>Counter ID missing — please log in again.</p>;
@@ -137,6 +151,11 @@ function PurchaseMasterList() {
   `${API_BASE_URL}/getPurchaseMaster?CounterId=${encodeURIComponent(counterId)}&FromDate=${fromDate}&ToDate=${toDate}`
 }
         columns={columns}
+        rowKey="invoiceNumber"
+        buildDetailEndpoint={(fromDate, toDate) =>
+          `${API_BASE_URL}/getPurchaseDetails?CounterId=${encodeURIComponent(counterId)}&FromDate=${fromDate}&ToDate=${toDate}`
+        }
+        detailColumns={detailColumns}
         title="Invoices"
         emptyMessage="No invoices found."
       />

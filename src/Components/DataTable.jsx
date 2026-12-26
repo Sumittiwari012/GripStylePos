@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Fragment } from 'react';
 
 /**
  * Generic table that fetches a list and renders the given `columns`.
@@ -8,6 +8,10 @@ import React, { useState, useEffect } from 'react';
  *   - `buildEndpoint` (fn): (fromDate, toDate) => url string, where fromDate/toDate
  *     are 'YYYY-MM-DD'. When provided, date-range inputs are rendered above the
  *     table (defaulting to today) and re-fetch on change.
+ *
+ * Optional expandable rows: pass `rowKey` (field name), `buildDetailEndpoint`
+ * (fromDate, toDate) => url and `detailColumns`. Clicking the first cell of a row
+ * shows the detail lines that have the same `rowKey` value.
  *
  * columns: [{ key: 'invoiceNumber', label: 'Invoice #', render?: (row) => ReactNode }]
  */
@@ -19,7 +23,7 @@ const toDateParam = (date) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage }) {
+function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowKey, buildDetailEndpoint, detailColumns }) {
   const today = toDateParam(new Date());
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
@@ -29,6 +33,56 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage }) {
   const [error, setError] = useState('');
 
   const resolvedEndpoint = buildEndpoint ? buildEndpoint(fromDate, toDate) : endpoint;
+
+  const detailEndpoint = buildDetailEndpoint ? buildDetailEndpoint(fromDate, toDate) : '';
+  const [details, setDetails] = useState({ rows: [], loading: false, error: '' });
+  const [openKey, setOpenKey] = useState(null);
+
+  // Line items load separately, so the list still shows if they fail
+  useEffect(() => {
+    if (!detailEndpoint) return undefined;
+    let cancelled = false;
+    setDetails({ rows: [], loading: true, error: '' });
+
+    fetch(detailEndpoint)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        if (!cancelled) setDetails({ rows: Array.isArray(data) ? data : [], loading: false, error: '' });
+      })
+      .catch((err) => {
+        if (!cancelled) setDetails({ rows: [], loading: false, error: err.message });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detailEndpoint]);
+
+  const renderCell = (col, row) => (col.render ? col.render(row) : String(row[col.key] ?? ''));
+
+  const renderDetail = (key) => {
+    if (details.loading) return <p>Loading items...</p>;
+    if (details.error) return <p style={styles.error}>Could not load items. {details.error}</p>;
+    const lines = details.rows.filter((line) => line[rowKey] === key);
+    if (lines.length === 0) return <p>No items found for this invoice.</p>;
+    return (
+      <table style={styles.table}>
+        <thead>
+          <tr>{detailColumns.map((col) => <th key={col.key} style={styles.th}>{col.label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {lines.map((line, i) => (
+            <tr key={i}>
+              {detailColumns.map((col) => <td key={col.key} style={styles.td}>{renderCell(col, line)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -108,15 +162,35 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, i) => (
-                  <tr key={row.id ?? i}>
-                    {columns.map((col) => (
-                      <td key={col.key} style={styles.td}>
-                        {col.render ? col.render(row) : String(row[col.key] ?? '')}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {rows.map((row, i) => {
+                  const key = rowKey ? row[rowKey] : undefined;
+                  const isOpen = detailColumns != null && openKey === key;
+                  return (
+                    <Fragment key={row.id ?? key ?? i}>
+                      <tr>
+                        {columns.map((col, c) => (
+                          <td key={col.key} style={styles.td}>
+                            {detailColumns && c === 0 ? (
+                              <button
+                                type="button"
+                                aria-expanded={isOpen}
+                                onClick={() => setOpenKey(isOpen ? null : key)}
+                                style={styles.expandButton}
+                              >
+                                {isOpen ? '▾' : '▸'} {renderCell(col, row)}
+                              </button>
+                            ) : renderCell(col, row)}
+                          </td>
+                        ))}
+                      </tr>
+                      {isOpen && (
+                        <tr>
+                          <td colSpan={columns.length} style={styles.detailCell}>{renderDetail(key)}</td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -176,6 +250,19 @@ const styles = {
     padding: '10px 12px',
     color: '#555',
     whiteSpace: 'nowrap'
+  },
+  expandButton: {
+    border: 'none',
+    background: 'none',
+    padding: '4px 0',
+    color: 'inherit',
+    font: 'inherit',
+    fontWeight: 'bold',
+    cursor: 'pointer'
+  },
+  detailCell: {
+    padding: '4px 12px 12px 28px',
+    borderBottom: '1px solid #f0f0f0'
   },
   td: {
     padding: '8px 12px',

@@ -3,7 +3,6 @@ import './pdtsection.css';
 import DeviceSettings from './DeviceSettings';
 import BillingSection from './billingSection';
 import PurchaseMasterList from './Purchasemasterlist';
-import PurchaseDetailList from './Purchasedetaillist';
 import PaymentList from './Paymentlist';
 import ReturnSection from './returnsection';
 import Report from './report';
@@ -20,7 +19,6 @@ const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 const NAV_ICONS = {
   products: '🛒',
   invoices: '🧾',
-  invoiceDetail: '📑',
   payment: '💳',
   returns: '🔄',
   report: '📊',
@@ -412,7 +410,6 @@ function Pdtsection() {
           <ul className="pdt-nav-links">
             {navItem('products', 'POS')}
             {navItem('invoices', 'Invoices')}
-            {navItem('invoiceDetail', 'Invoice Detail')}
             {navItem('payment', 'Payment')}
             {navItem('returns', 'Returns')}
             {navItem('report', 'Report')}
@@ -443,7 +440,7 @@ function Pdtsection() {
         <div className="pos-right">
           {activeView !== 'products' && (
             <header className="pos-top">
-              <h1>{{ products: 'Billing', invoices: 'Invoices', invoiceDetail: 'Invoice detail', payment: 'Payments', returns: 'Returns', report: 'Reports', admin: 'Admin', settings: 'Settings' }[activeView]}</h1>
+              <h1>{{ products: 'Billing', invoices: 'Invoices', payment: 'Payments', returns: 'Returns', report: 'Reports', admin: 'Admin', settings: 'Settings' }[activeView]}</h1>
             </header>
           )}
 
@@ -459,10 +456,6 @@ function Pdtsection() {
           {activeView === 'invoices' ? (
             <main className="pdt-content">
               <PurchaseMasterList />
-            </main>
-          ) : activeView === 'invoiceDetail' ? (
-            <main className="pdt-content">
-              <PurchaseDetailList />
             </main>
           ) : activeView === 'payment' ? (
             <main className="pdt-content">
