@@ -79,19 +79,6 @@ const peekInvoiceNumber = async () => {
   return `GSC${counterId}-${dd}${mm}${yyyy}/${String(nextSerial).padStart(4, '0')}`;
 };
 
-// Returns the product's available stock, or null if the products API doesn't expose it
-// (unknown stock is never treated as zero, so billing isn't blocked by missing data).
-const getStock = (product) => {
-  const raw = product.quantity ?? product.Quantity ?? product.stock ?? product.Stock ?? product.availableQuantity;
-  if (raw === undefined || raw === null || raw === '') return null;
-  const n = Number(raw);
-  return Number.isNaN(n) ? null : n;
-};
-const isOutOfStock = (product) => {
-  const stock = getStock(product);
-  return stock !== null && stock <= 0;
-};
-
 // Spreads the manual (whole-bill) discount over the bill lines in proportion to
 // each line's value. Works in paise, so the lines always add up to the payable amount.
 const spreadDiscount = (lines, discountAmount) => {
@@ -497,14 +484,6 @@ function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 
       alert('Please add a customer before adding items.');
       return;
     }
-    if (isOutOfStock(product)) {
-      setToast(`"${product.productName}" is out of stock and was not added.`);
-      clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(''), 4000);
-      setItemSearchTerm('');
-      focusSearchInput();
-      return;
-    }
     const salePrice = Number(product.retailSalePrice) || 0;
     const mrp = Number(product.mrp) || 0;
     const cgst = Number(product.cgst) || 0;
@@ -613,15 +592,14 @@ function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 
         return (p.productName ?? '').toLowerCase().includes(term) || (p.barcode ?? '').toLowerCase().includes(term);
       });
 
-  // Enter / scanner: an exact barcode wins, otherwise the first in-stock match
+  // Enter / scanner: an exact barcode wins, otherwise the first match
   const submitCode = (raw) => {
     const term = raw.trim().toLowerCase();
     if (!term) return;
     const has = (v) => (v ?? '').toLowerCase().includes(term);
-    const matches = products.filter((p) => has(p.productName) || has(p.barcode));
     const product =
       products.find((p) => (p.barcode ?? '').trim().toLowerCase() === term) ??
-      matches.find((p) => !isOutOfStock(p)) ?? matches[0];
+      products.find((p) => has(p.productName) || has(p.barcode));
     if (product) handleAddFromSearch(product);
     else {
       setToast(`No product found for "${raw.trim()}".`);
@@ -958,12 +936,11 @@ function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 
                   <li
                     key={product.id}
                     onClick={() => handleAddFromSearch(product)}
-                    className={`bs-dropdown-item${isOutOfStock(product) ? ' bs-dropdown-item--out' : ''}`}
+                    className="bs-dropdown-item"
                   >
                     <div className="bs-dropdown-item-info">
                       <span>{product.productName}</span>
                       <span className="bs-dropdown-barcode">Barcode: {product.barcode}</span>
-                      {isOutOfStock(product) && <span className="bs-stock-out">Out of stock</span>}
                       {offersForProduct({ ...product, subCategoryId: resolveSubCat(product), groupIds: resolveGroupIds(product) }, offers).map((o) => (
                         <span key={o.id} className="bs-offer-badge">🏷 {o.name}</span>
                       ))}
