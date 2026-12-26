@@ -177,13 +177,6 @@ function Pdtsection() {
   }, [panelOpacity]);
 
   const handleAddToCart = (product) => {
-    // Don't add products with zero stock (the card shows product.quantity)
-    const stock = Number(product.quantity);
-    if (product.quantity != null && !Number.isNaN(stock) && stock <= 0) {
-      alert(`"${product.productName}" is out of stock.`);
-      return;
-    }
-
     const salePrice = Number(product.retailSalePrice) || 0;
     const cgst = Number(product.CGST ?? product.cgst) || 0;
     const sgst = Number(product.SGST ?? product.sgst) || 0;
