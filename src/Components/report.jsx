@@ -236,6 +236,10 @@ function Report() {
     value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
   }));
 
+  // Share of the card + UPI + wallet total
+  const breakdownTotal = breakdown.reduce((sum, b) => sum + b.value, 0);
+  const percent = (value) => `${breakdownTotal > 0 ? ((Number(value) / breakdownTotal) * 100).toFixed(1) : '0.0'}%`;
+
   const settlementButtonLabel = checkingStatus
     ? 'Checking...'
     : settling
@@ -351,7 +355,7 @@ function Report() {
                     <Pie data={breakdown} dataKey="value" innerRadius="70%" outerRadius="95%" stroke="none">
                       {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
                     </Pie>
-                    <Tooltip formatter={money} />
+                    <Tooltip formatter={percent} />
                   </PieChart>
                 </ResponsiveContainer>
               ) : (
@@ -360,33 +364,10 @@ function Report() {
               {breakdown.map((b) => (
                 <div key={b.name} className="rp-legend">
                   <span style={{ '--c': b.color }}>{b.name}</span>
-                  <strong>{money(b.value)}</strong>
+                  <strong>{percent(b.value)}</strong>
                 </div>
               ))}
             </section>
-          </div>
-
-          <div className="rp-lists">
-            {CHART_METHODS.map(([label, meta]) => {
-              const invoices = reportData[meta.key]?.invoices ?? [];
-              return (
-                <section key={label} className="rp-panel">
-                  <h3>{label} invoices</h3>
-                  {invoices.length === 0 ? (
-                    <p className="rp-empty">No transactions.</p>
-                  ) : (
-                    <ul>
-                      {invoices.map((inv, idx) => (
-                        <li key={`${inv.invoiceNumber}-${idx}`}>
-                          <span>{inv.invoiceNumber}<small>{(inv.paymentDate || '').slice(0, 10)}</small></span>
-                          <strong>{money(inv.amountPaid)}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
           </div>
         </>
       )}
