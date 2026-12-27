@@ -65,11 +65,10 @@ function PurchaseMasterList() {
     }
   };
 
-  // Walk-in customers are shown by the last 4 digits of their phone number
+  // Only the last 4 digits of the phone number are shown, for every customer
   const customerLabel = (row) => {
     const lastFour = String(row.customerMobile ?? '').slice(-4);
-    const isWalkIn = /^walk-?in$/i.test(String(row.customerName ?? '').trim());
-    return isWalkIn && lastFour ? lastFour : row.customerName;
+    return lastFour ? `****${lastFour}` : '—';
   };
 
   const columns = [
