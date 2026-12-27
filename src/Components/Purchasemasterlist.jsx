@@ -65,6 +65,13 @@ function PurchaseMasterList() {
     }
   };
 
+  // Walk-in customers are shown by the last 4 digits of their phone number
+  const customerLabel = (row) => {
+    const lastFour = String(row.customerMobile ?? '').slice(-4);
+    const isWalkIn = /^walk-?in$/i.test(String(row.customerName ?? '').trim());
+    return isWalkIn && lastFour ? lastFour : row.customerName;
+  };
+
   const columns = [
     { key: 'invoiceNumber', label: 'Invoice' },
     {
@@ -79,7 +86,7 @@ function PurchaseMasterList() {
             whiteSpace: 'nowrap'
           }}
         >
-          {row.customerName}
+          {customerLabel(row)}
         </div>
       )
     },
@@ -87,11 +94,6 @@ function PurchaseMasterList() {
       key: 'purchaseDate',
       label: 'Date',
       render: row => new Date(row.purchaseDate).toLocaleDateString()
-    },
-    {
-      key: 'totalAmount',
-      label: 'Total',
-      render: row => `₹${Number(row.totalAmount).toFixed(0)}`
     },
     {
       key: 'discount',
