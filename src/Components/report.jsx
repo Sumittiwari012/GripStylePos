@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import './report.css';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
@@ -24,10 +25,12 @@ const todayStr = () => formatDateForApi(new Date());
 const CHART_METHODS = Object.entries(METHOD_META).filter(([label]) => label !== 'Cash');
 
 function Report() {
+  const [startDate, setStartDate] = useState(todayStr());
+  const [endDate, setEndDate] = useState(todayStr());
   const [reportData, setReportData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  
+
   const [settling, setSettling] = useState(false);
   const [settleMessage, setSettleMessage] = useState('');
 
@@ -37,6 +40,11 @@ function Report() {
   const [settlementStatus, setSettlementStatus] = useState('none');
 
   const [checkingStatus, setCheckingStatus] = useState(true);
+
+  // ── Petty cash for the current session (read-only) ──
+  const [pettyCashInfo, setPettyCashInfo] = useState(null);
+  const [pettyCashLoading, setPettyCashLoading] = useState(true);
+  const [pettyCashError, setPettyCashError] = useState('');
 
   // ── Settlement status check ──
   useEffect(() => {
@@ -70,6 +78,37 @@ function Report() {
     };
 
     checkSettlementStatus();
+  }, []);
+
+  // ── Fetch this session's petty cash on load (read-only display) ──
+  useEffect(() => {
+    const fetchPettyCash = async () => {
+      const counterId = localStorage.getItem('counterId');
+      if (!counterId) {
+        setPettyCashLoading(false);
+        return;
+      }
+      setPettyCashLoading(true);
+      setPettyCashError('');
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/PettyCash/LatestPettyCashByCounterId?CounterId=${counterId}`);
+        const data = await response.json();
+
+        if (!response.ok) {
+          setPettyCashError(data.message || 'Could not load petty cash.');
+          return;
+        }
+
+        setPettyCashInfo(data);
+      } catch (err) {
+        console.error('Petty cash check error:', err);
+        setPettyCashError('Could not reach the server.');
+      } finally {
+        setPettyCashLoading(false);
+      }
+    };
+
+    fetchPettyCash();
   }, []);
 
   const handleSettlement = async () => {
@@ -112,14 +151,21 @@ function Report() {
     }
   };
 
-  // Today's report
-  const fetchReport = async () => {
-    const today = todayStr();
+  const fetchReport = async (rangeStart = startDate, rangeEnd = endDate) => {
+    if (!rangeStart || !rangeEnd) {
+      setError('Please select both a start and end date.');
+      return;
+    }
+    if (new Date(rangeStart) > new Date(rangeEnd)) {
+      setError('Start date cannot be after end date.');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
     try {
       const counterId = localStorage.getItem('counterId');
-      const params = new URLSearchParams({ startDate: today, endDate: today });
+      const params = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd });
       if (counterId) {
         params.set('counterId', counterId);
       }
@@ -139,28 +185,20 @@ function Report() {
     }
   };
 
+  // Load today's report by default on mount
   useEffect(() => {
-    fetchReport();
+    fetchReport(todayStr(), todayStr());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Share of each method in the card + UPI + wallet total (Cash is left out)
-  const amounts = CHART_METHODS.map(([label, meta]) => ({
+  const money = (value) => `₹${Number(value ?? 0).toFixed(2)}`;
+
+  // Amounts by method for the circle (Cash is left out)
+  const breakdown = CHART_METHODS.map(([label, meta]) => ({
     name: label,
     color: meta.color,
     value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
   }));
-  const total = amounts.reduce((sum, a) => sum + a.value, 0);
-  let filled = 0;
-  const shares = amounts.map((a) => {
-    const share = total > 0 ? (a.value / total) * 100 : 0;
-    const from = filled;
-    filled += share;
-    return { ...a, share, from, to: filled };
-  });
-  const ring = total > 0
-    ? `conic-gradient(${shares.map((a) => `${a.color} ${a.from}% ${a.to}%`).join(', ')})`
-    : 'var(--line)';
 
   const settlementButtonLabel = checkingStatus
     ? 'Checking...'
@@ -172,60 +210,76 @@ function Report() {
     ? 'Settled'
     : 'Settlement';
 
+  // Share of the card + UPI + wallet total
+  const breakdownTotal = breakdown.reduce((sum, b) => sum + b.value, 0);
+  const percent = (value) => `${breakdownTotal > 0 ? ((Number(value) / breakdownTotal) * 100).toFixed(1) : '0.0'}%`;
+
+  // Percentage written inside each slice
+  const sliceLabel = ({ cx, cy, midAngle, outerRadius, value }) => {
+    if (!value) return null;
+    const onlySlice = value === breakdownTotal;
+    const radius = onlySlice ? 0 : outerRadius * 0.65;
+    const angle = (-midAngle * Math.PI) / 180;
+    return (
+      <text x={cx + radius * Math.cos(angle)} y={cy + radius * Math.sin(angle)} fill="#fff"
+        textAnchor="middle" dominantBaseline="central" fontSize={18} fontWeight={800}>
+        {percent(value)}
+      </text>
+    );
+  };
+
   return (
-    <div className="rp" style={{ alignItems: 'center' }}>
-      <button
-        type="button"
-        className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
-        style={{ alignSelf: 'flex-end' }}
-        onClick={handleSettlement}
-        disabled={settling || checkingStatus || settlementStatus !== 'none'}
-      >
-        {settlementButtonLabel}
-      </button>
+    <div className="rp">
+      <header className="rp-head">
+        <div>
+          <h2>Payments report</h2>
+          <p>Collections by payment method for this counter.</p>
+        </div>
+        {!pettyCashLoading && !pettyCashError && pettyCashInfo?.pettyCash != null && (
+          <span className="rp-petty">Petty cash <strong>{money(pettyCashInfo.pettyCash)}</strong></span>
+        )}
+        <button
+          type="button"
+          className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
+          onClick={handleSettlement}
+          disabled={settling || checkingStatus || settlementStatus !== 'none'}
+        >
+          {settlementButtonLabel}
+        </button>
+      </header>
 
       {settleMessage && <p role="status">{settleMessage}</p>}
+      {pettyCashError && <p className="rp-error">{pettyCashError}</p>}
+
+      <div className="rp-panel rp-filter">
+        <label>From <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+        <label>To <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+        <button type="button" className="rp-primary" onClick={() => fetchReport()} disabled={isLoading}>
+          {isLoading ? 'Loading...' : 'Get report'}
+        </button>
+      </div>
+
       {error && <p className="rp-error">{error}</p>}
-      {isLoading && <p>Loading...</p>}
 
       {reportData && (
-        <div style={{ ...styles.circle, background: ring }}>
-          <div style={styles.centre}>
-            {shares.map((a) => (
-              <div key={a.name} style={styles.row}>
-                <span style={{ color: a.color }}>● {a.name}</span>
-                <strong>{a.share.toFixed(1)}%</strong>
-              </div>
-            ))}
-          </div>
-        </div>
+        <section className="rp-panel">
+          {breakdownTotal > 0 ? (
+            <ResponsiveContainer width="100%" height={360}>
+              <PieChart>
+                <Pie data={breakdown} dataKey="value" outerRadius="95%" stroke="none"
+                  label={sliceLabel} labelLine={false} isAnimationActive={false}>
+                  {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
+                </Pie>
+                <Tooltip formatter={percent} />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <p className="rp-empty">No payments for this date range.</p>
+          )}
+        </section>
       )}
     </div>
   );
 }
-
-const styles = {
-  circle: {
-    width: 'min(420px, 90%)',
-    aspectRatio: '1',
-    borderRadius: '50%',
-    display: 'grid',
-    placeItems: 'center',
-    marginTop: '24px'
-  },
-  centre: {
-    width: '78%',
-    aspectRatio: '1',
-    borderRadius: '50%',
-    background: 'rgb(var(--solid))',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: '10px',
-    fontSize: '1.2rem'
-  },
-  row: { display: 'flex', justifyContent: 'space-between', gap: '16px', width: '60%' }
-};
 
 export default Report;
