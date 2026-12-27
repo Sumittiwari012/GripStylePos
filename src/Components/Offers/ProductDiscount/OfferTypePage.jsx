@@ -592,6 +592,7 @@ export function OfferTypePage({ config, onBack }) {
   const [offers, setOffers] = useState([])
 
   const [name, setName] = useState('')
+  const [validFrom, setValidFrom] = useState('')
   const [validTill, setValidTill] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [immuneToCoupon, setImmuneToCoupon] = useState(false)
@@ -648,6 +649,7 @@ export function OfferTypePage({ config, onBack }) {
 
   const resetForm = () => {
     setName('')
+    setValidFrom('')
     setValidTill('')
     setIsActive(true)
     setImmuneToCoupon(false)
@@ -763,7 +765,9 @@ export function OfferTypePage({ config, onBack }) {
         name: name.trim(),
         offerTypeId: config.typeId,
         isActive,
-        validTill: validTill || null,
+        // The offer runs from the start of the first day to the end of the last day
+        validFrom: validFrom ? `${validFrom}T00:00:00` : null,
+        validTill: validTill ? `${validTill}T23:59:59` : null,
         immuneToCoupon,
         buySlots: buy,
         getSlots: get,
@@ -855,11 +859,23 @@ export function OfferTypePage({ config, onBack }) {
             </label>
 
             <label className="of-field">
-              <span>Valid till (leave empty if it never expires)</span>
+              <span>Start date (leave empty to start now)</span>
               <input
                 className="of-input"
-                type="datetime-local"
+                type="date"
+                value={validFrom}
+                max={validTill || undefined}
+                onChange={(e) => setValidFrom(e.target.value)}
+              />
+            </label>
+
+            <label className="of-field">
+              <span>End date (leave empty if it never expires)</span>
+              <input
+                className="of-input"
+                type="date"
                 value={validTill}
+                min={validFrom || undefined}
                 onChange={(e) => setValidTill(e.target.value)}
               />
             </label>
@@ -961,7 +977,7 @@ export function OfferTypePage({ config, onBack }) {
           {offers.length === 0 && <p className="of-hint">Nothing here yet.</p>}
 
           {offers.map((o) => {
-            const status = o.isExpired ? 'Expired' : o.isActive ? 'Active' : 'Inactive'
+            const status = o.isExpired ? 'Expired' : !o.isActive ? 'Inactive' : o.isUpcoming ? 'Scheduled' : 'Active'
             return (
               <article className="of-offer" key={o.id}>
                 <div className="of-offer__main">
@@ -975,8 +991,11 @@ export function OfferTypePage({ config, onBack }) {
                     {config.hideQty ? 'Applies to' : 'Buy'}: {slotsText(o.buySlots, config.hideQty)}
                     {config.hasGet && o.getSlots.length > 0 && <> · Get: {slotsText(o.getSlots)}</>}
                   </p>
-                  {o.validTill && (
-                    <p className="of-offer__line">Valid till {new Date(o.validTill).toLocaleString()}</p>
+                  {(o.validFrom || o.validTill) && (
+                    <p className="of-offer__line">
+                      Runs {o.validFrom ? new Date(o.validFrom).toLocaleDateString('en-IN') : 'now'} to{' '}
+                      {o.validTill ? new Date(o.validTill).toLocaleDateString('en-IN') : 'no end date'}
+                    </p>
                   )}
                 </div>
                 <div className="of-offer__actions">
@@ -1169,6 +1188,7 @@ export function OfferTypePage({ config, onBack }) {
         .of-badge--inactive { background: #ECEAF2; color: #5C5772; }
         .of-badge--expired { background: #FDECEA; color: #8C1D18; }
         .of-badge--note { background: #FFF1DA; color: #8F5720; }
+        .of-badge--scheduled { background: #E3EEFB; color: #204E78; }
 
         @media (min-width: 480px) {
           .of-slot { grid-template-columns: 1.2fr 1.2fr 80px 40px; align-items: center; }
