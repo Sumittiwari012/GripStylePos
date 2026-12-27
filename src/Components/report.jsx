@@ -261,15 +261,27 @@ function Report() {
       {reportData && (
         <section className="rp-panel">
           {breakdownTotal > 0 ? (
-            <ResponsiveContainer width="100%" height={360}>
-              <PieChart>
-                <Pie data={breakdown} dataKey="value" outerRadius="95%" stroke="none"
-                  label={sliceLabel} labelLine={false} isAnimationActive={false}>
-                  {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
-                </Pie>
-                <Tooltip formatter={percent} />
-              </PieChart>
-            </ResponsiveContainer>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24 }}>
+              <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+                <ResponsiveContainer width="100%" height={360}>
+                  <PieChart>
+                    <Pie data={breakdown} dataKey="value" outerRadius="95%" stroke="none"
+                      label={sliceLabel} labelLine={false} isAnimationActive={false}>
+                      {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
+                    </Pie>
+                    <Tooltip formatter={percent} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              {/* Names beside the circle, matched by colour */}
+              <div style={{ flex: '0 1 200px' }}>
+                {breakdown.map((b) => (
+                  <div key={b.name} className="rp-legend" style={{ justifyContent: 'flex-start' }}>
+                    <span style={{ '--c': b.color }}>{b.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : (
             <p className="rp-empty">No payments for this date range.</p>
           )}
