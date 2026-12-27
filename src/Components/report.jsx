@@ -1,18 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip
-} from 'recharts';
+import React, { useState, useEffect } from 'react';
 import './report.css';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
@@ -34,17 +20,14 @@ const formatDateForApi = (date) => {
 
 const todayStr = () => formatDateForApi(new Date());
 
-// The Trend chart leaves Cash out
+// The circle leaves Cash out
 const CHART_METHODS = Object.entries(METHOD_META).filter(([label]) => label !== 'Cash');
 
 function Report() {
-  const [startDate, setStartDate] = useState(todayStr());
-  const [endDate, setEndDate] = useState(todayStr());
   const [reportData, setReportData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [chartType, setChartType] = useState('bar'); // 'bar' | 'line'
-
+  
   const [settling, setSettling] = useState(false);
   const [settleMessage, setSettleMessage] = useState('');
 
@@ -54,11 +37,6 @@ function Report() {
   const [settlementStatus, setSettlementStatus] = useState('none');
 
   const [checkingStatus, setCheckingStatus] = useState(true);
-
-  // ── Petty cash for the current session (read-only) ──
-  const [pettyCashInfo, setPettyCashInfo] = useState(null);
-  const [pettyCashLoading, setPettyCashLoading] = useState(true);
-  const [pettyCashError, setPettyCashError] = useState('');
 
   // ── Settlement status check ──
   useEffect(() => {
@@ -92,37 +70,6 @@ function Report() {
     };
 
     checkSettlementStatus();
-  }, []);
-
-  // ── Fetch this session's petty cash on load (read-only display) ──
-  useEffect(() => {
-    const fetchPettyCash = async () => {
-      const counterId = localStorage.getItem('counterId');
-      if (!counterId) {
-        setPettyCashLoading(false);
-        return;
-      }
-      setPettyCashLoading(true);
-      setPettyCashError('');
-      try {
-        const response = await fetch(`${API_BASE_URL}/api/PettyCash/LatestPettyCashByCounterId?CounterId=${counterId}`);
-        const data = await response.json();
-
-        if (!response.ok) {
-          setPettyCashError(data.message || 'Could not load petty cash.');
-          return;
-        }
-
-        setPettyCashInfo(data);
-      } catch (err) {
-        console.error('Petty cash check error:', err);
-        setPettyCashError('Could not reach the server.');
-      } finally {
-        setPettyCashLoading(false);
-      }
-    };
-
-    fetchPettyCash();
   }, []);
 
   const handleSettlement = async () => {
@@ -165,21 +112,14 @@ function Report() {
     }
   };
 
-  const fetchReport = async (rangeStart = startDate, rangeEnd = endDate) => {
-    if (!rangeStart || !rangeEnd) {
-      setError('Please select both a start and end date.');
-      return;
-    }
-    if (new Date(rangeStart) > new Date(rangeEnd)) {
-      setError('Start date cannot be after end date.');
-      return;
-    }
-
+  // Today's report
+  const fetchReport = async () => {
+    const today = todayStr();
     setIsLoading(true);
     setError('');
     try {
       const counterId = localStorage.getItem('counterId');
-      const params = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd });
+      const params = new URLSearchParams({ startDate: today, endDate: today });
       if (counterId) {
         params.set('counterId', counterId);
       }
@@ -199,46 +139,28 @@ function Report() {
     }
   };
 
-  // Load today's report by default on mount
   useEffect(() => {
-    fetchReport(todayStr(), todayStr());
+    fetchReport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Build one combined dataset: date -> { Card, UPI, Wallet } (Cash is not charted)
-  const chartData = useMemo(() => {
-    if (!reportData) return [];
-
-    const byDate = {};
-
-    CHART_METHODS.forEach(([label, meta]) => {
-      const section = reportData[meta.key];
-      if (!section?.invoices) return;
-
-      section.invoices.forEach((inv) => {
-        const dateKey = (inv.paymentDate || '').slice(0, 10); // yyyy-MM-dd
-        if (!byDate[dateKey]) {
-          byDate[dateKey] = { date: dateKey, Card: 0, UPI: 0, Wallet: 0 };
-        }
-        byDate[dateKey][label] += inv.amountPaid;
-      });
-    });
-
-    return Object.values(byDate).sort((a, b) => (a.date > b.date ? 1 : -1));
-  }, [reportData]);
-
-  const money = (value) => `₹${Number(value ?? 0).toFixed(2)}`;
-
-  // Amounts by method for the donut (Cash amounts are never shown)
-  const breakdown = CHART_METHODS.map(([label, meta]) => ({
+  // Share of each method in the card + UPI + wallet total (Cash is left out)
+  const amounts = CHART_METHODS.map(([label, meta]) => ({
     name: label,
     color: meta.color,
     value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
   }));
-
-  // Share of the card + UPI + wallet total
-  const breakdownTotal = breakdown.reduce((sum, b) => sum + b.value, 0);
-  const percent = (value) => `${breakdownTotal > 0 ? ((Number(value) / breakdownTotal) * 100).toFixed(1) : '0.0'}%`;
+  const total = amounts.reduce((sum, a) => sum + a.value, 0);
+  let filled = 0;
+  const shares = amounts.map((a) => {
+    const share = total > 0 ? (a.value / total) * 100 : 0;
+    const from = filled;
+    filled += share;
+    return { ...a, share, from, to: filled };
+  });
+  const ring = total > 0
+    ? `conic-gradient(${shares.map((a) => `${a.color} ${a.from}% ${a.to}%`).join(', ')})`
+    : 'var(--line)';
 
   const settlementButtonLabel = checkingStatus
     ? 'Checking...'
@@ -250,129 +172,60 @@ function Report() {
     ? 'Settled'
     : 'Settlement';
 
-  const axes = (
-    <>
-      <CartesianGrid vertical={false} />
-      <XAxis dataKey="date" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
-      <YAxis tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v}`} />
-      <Tooltip formatter={money} />
-    </>
-  );
-
   return (
-    <div className="rp">
-      <header className="rp-head">
-        <div>
-          <h2>Payments report</h2>
-          <p>Collections by payment method for this counter.</p>
-        </div>
-        {!pettyCashLoading && !pettyCashError && pettyCashInfo?.pettyCash != null && (
-          <span className="rp-petty">Petty cash <strong>{money(pettyCashInfo.pettyCash)}</strong></span>
-        )}
-        <button
-          type="button"
-          className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
-          onClick={handleSettlement}
-          disabled={settling || checkingStatus || settlementStatus !== 'none'}
-        >
-          {settlementButtonLabel}
-        </button>
-      </header>
+    <div className="rp" style={{ alignItems: 'center' }}>
+      <button
+        type="button"
+        className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
+        style={{ alignSelf: 'flex-end' }}
+        onClick={handleSettlement}
+        disabled={settling || checkingStatus || settlementStatus !== 'none'}
+      >
+        {settlementButtonLabel}
+      </button>
 
       {settleMessage && <p role="status">{settleMessage}</p>}
-      {pettyCashError && <p className="rp-error">{pettyCashError}</p>}
-
-      <div className="rp-panel rp-filter">
-        <label>From <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-        <label>To <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
-        <button type="button" className="rp-primary" onClick={() => fetchReport()} disabled={isLoading}>
-          {isLoading ? 'Loading...' : 'Get report'}
-        </button>
-      </div>
-
       {error && <p className="rp-error">{error}</p>}
+      {isLoading && <p>Loading...</p>}
 
       {reportData && (
-        <>
-          <div className="rp-kpis">
-            {Object.entries(METHOD_META).map(([label, meta]) => {
-              const count = reportData[meta.key]?.transactionCount ?? 0;
-              return (
-                <div key={label} className="rp-panel rp-kpi" style={{ '--c': meta.color }}>
-                  <i aria-hidden="true">{{ Cash: '💵', Card: '💳', UPI: '📱', Wallet: '👛' }[label]}</i>
-                  <span>{label}</span>
-                  <strong>{label === 'Cash' ? count : money(reportData[meta.key]?.totalAmount)}</strong>
-                  <small>{label === 'Cash' ? `transaction${count === 1 ? '' : 's'}` : `${count} transaction${count === 1 ? '' : 's'}`}</small>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="rp-charts">
-            <section className="rp-panel">
-              <div className="rp-title">
-                <div>
-                  <h3>Sales trend</h3>
-                  <p>Card, UPI and wallet by date</p>
-                </div>
-                <div className="rp-toggle">
-                  {[['bar', 'Bar'], ['line', 'Line']].map(([value, text]) => (
-                    <button type="button" key={value} aria-pressed={chartType === value} onClick={() => setChartType(value)}>
-                      {text}
-                    </button>
-                  ))}
-                </div>
+        <div style={{ ...styles.circle, background: ring }}>
+          <div style={styles.centre}>
+            {shares.map((a) => (
+              <div key={a.name} style={styles.row}>
+                <span style={{ color: a.color }}>● {a.name}</span>
+                <strong>{a.share.toFixed(1)}%</strong>
               </div>
-              {chartData.length === 0 ? (
-                <p className="rp-empty">No data to chart for this range.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={280}>
-                  {chartType === 'line' ? (
-                    <AreaChart data={chartData}>
-                      {axes}
-                      {CHART_METHODS.map(([label, meta]) => (
-                        <Area key={label} type="monotone" dataKey={label} stroke={meta.color} fill={meta.color} fillOpacity={0.16} strokeWidth={3} dot={{ r: 4 }} />
-                      ))}
-                    </AreaChart>
-                  ) : (
-                    <BarChart data={chartData}>
-                      {axes}
-                      {CHART_METHODS.map(([label, meta]) => (
-                        <Bar key={label} dataKey={label} fill={meta.color} radius={[8, 8, 0, 0]} maxBarSize={36} />
-                      ))}
-                    </BarChart>
-                  )}
-                </ResponsiveContainer>
-              )}
-            </section>
-
-            <section className="rp-panel">
-              <h3>Payment breakdown</h3>
-              <p>Split across card, UPI and wallet</p>
-              {breakdown.some((b) => b.value > 0) ? (
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie data={breakdown} dataKey="value" innerRadius="70%" outerRadius="95%" stroke="none">
-                      {breakdown.map((b) => <Cell key={b.name} fill={b.color} />)}
-                    </Pie>
-                    <Tooltip formatter={percent} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : (
-                <p className="rp-empty">No payments to split.</p>
-              )}
-              {breakdown.map((b) => (
-                <div key={b.name} className="rp-legend">
-                  <span style={{ '--c': b.color }}>{b.name}</span>
-                  <strong>{percent(b.value)}</strong>
-                </div>
-              ))}
-            </section>
+            ))}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
 }
+
+const styles = {
+  circle: {
+    width: 'min(420px, 90%)',
+    aspectRatio: '1',
+    borderRadius: '50%',
+    display: 'grid',
+    placeItems: 'center',
+    marginTop: '24px'
+  },
+  centre: {
+    width: '78%',
+    aspectRatio: '1',
+    borderRadius: '50%',
+    background: 'rgb(var(--solid))',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: '10px',
+    fontSize: '1.2rem'
+  },
+  row: { display: 'flex', justifyContent: 'space-between', gap: '16px', width: '60%' }
+};
 
 export default Report;
