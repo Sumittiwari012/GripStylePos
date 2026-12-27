@@ -21,9 +21,6 @@ const formatDateForApi = (date) => {
 
 const todayStr = () => formatDateForApi(new Date());
 
-// The circle leaves Cash out
-const CHART_METHODS = Object.entries(METHOD_META).filter(([label]) => label !== 'Cash');
-
 function Report() {
   const [startDate, setStartDate] = useState(todayStr());
   const [endDate, setEndDate] = useState(todayStr());
@@ -193,8 +190,8 @@ function Report() {
 
   const money = (value) => `₹${Number(value ?? 0).toFixed(2)}`;
 
-  // Amounts by method for the circle (Cash is left out)
-  const breakdown = CHART_METHODS.map(([label, meta]) => ({
+  // Amounts by method for the circle, Cash included (only percentages are shown)
+  const breakdown = Object.entries(METHOD_META).map(([label, meta]) => ({
     name: label,
     color: meta.color,
     value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
@@ -210,7 +207,7 @@ function Report() {
     ? 'Settled'
     : 'Settlement';
 
-  // Share of the card + UPI + wallet total
+  // Share of the total across all four methods
   const breakdownTotal = breakdown.reduce((sum, b) => sum + b.value, 0);
   const percent = (value) => `${breakdownTotal > 0 ? ((Number(value) / breakdownTotal) * 100).toFixed(1) : '0.0'}%`;
 
