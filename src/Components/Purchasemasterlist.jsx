@@ -95,11 +95,6 @@ function PurchaseMasterList() {
       render: row => new Date(row.purchaseDate).toLocaleDateString()
     },
     {
-      key: 'discount',
-      label: 'Disc',
-      render: row => `₹${Number(row.discount).toFixed(0)}`
-    },
-    {
       key: 'isReturned',
       label: 'Ret',
       render: row => row.isReturned ? 'Y' : 'N'
