@@ -1158,18 +1158,6 @@ function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 
               </div>
               <span className="bs-discount-value">- {money(safeDiscount)}</span>
             </div>
-            <div className="bs-summary-row">
-              <span>Taxable Amount</span>
-              <strong>{money(taxableAmount)}</strong>
-            </div>
-            <div className="bs-summary-row">
-              <span>CGST{rateLabel}</span>
-              <span>{money(taxAmount / 2)}</span>
-            </div>
-            <div className="bs-summary-row">
-              <span>SGST{rateLabel}</span>
-              <span>{money(taxAmount / 2)}</span>
-            </div>
             {totalCouponDiscount > 0 && (
               <div className="bs-summary-row bs-summary-row--saving">
                 <span>Coupon Discount (included above)</span>
