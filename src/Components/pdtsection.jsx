@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './pdtsection.css';
 import DeviceSettings from './DeviceSettings';
+import SettingsTabs from './SettingsTabs';
 import BillingSection from './billingSection';
 import PurchaseMasterList from './Purchasemasterlist';
 import ReturnSection from './returnsection';
@@ -438,9 +439,12 @@ function Pdtsection() {
             </main>
           ) : activeView === 'settings' ? (
             <main className="pdt-content">
-              <div className="pos-settings">
-                <section>
-                  <h3>Theme</h3>
+              <SettingsTabs
+                sections={[
+                  {
+                    id: 'theme', icon: '🎨', title: 'Theme',
+                    content: (
+                      <>
                   <div className="pos-settings-themes">
                     {[['light', '☀️ Light'], ['dark', '🌙 Dark']].map(([value, text]) => (
                       <button type="button" key={value} aria-pressed={theme === value} onClick={() => setTheme(value)}>
@@ -458,10 +462,13 @@ function Pdtsection() {
                   <button type="button" className="pos-swatch-reset" onClick={() => setAccent('')} disabled={!accent}>
                     Use default colours
                   </button>
-                </section>
-
-                <section>
-                  <h3>Transparency</h3>
+                      </>
+                    )
+                  },
+                  {
+                    id: 'transparency', icon: '💧', title: 'Transparency',
+                    content: (
+                      <>
                   <label>
                     <input
                       type="range"
@@ -474,10 +481,13 @@ function Pdtsection() {
                     />
                     <strong>{100 - panelOpacity}%</strong>
                   </label>
-                </section>
-
-                <section>
-                  <h3>Display</h3>
+                      </>
+                    )
+                  },
+                  {
+                    id: 'display', icon: '🖥️', title: 'Display',
+                    content: (
+                      <>
                   <label>
                     Columns
                     <select value={display.columns} onChange={(e) => changeDisplay('columns', Number(e.target.value))}>
@@ -490,15 +500,21 @@ function Pdtsection() {
                       <input type="checkbox" checked={display[key]} onChange={(e) => changeDisplay(key, e.target.checked)} />
                     </label>
                   ))}
-                </section>
-
-                <section>
-                  <h3>Devices</h3>
+                      </>
+                    )
+                  },
+                  {
+                    id: 'devices', icon: '🔌', title: 'Devices',
+                    content: (
+                      <>
                   <DeviceSettings />
-                </section>
-
-                <section>
-                  <h3>Account</h3>
+                      </>
+                    )
+                  },
+                  {
+                    id: 'account', icon: '👤', title: 'Account',
+                    content: (
+                      <>
                   <button
                     type="button"
                     onClick={handleAuthToggle}
@@ -507,8 +523,11 @@ function Pdtsection() {
                   >
                     {loggingOut ? 'Logging out...' : 'Logout'}
                   </button>
-                </section>
-              </div>
+                      </>
+                    )
+                  },
+                ]}
+              />
             </main>
           ) : activeView === 'admin' ? (
             <main className="pdt-content">

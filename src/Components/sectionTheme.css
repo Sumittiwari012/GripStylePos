@@ -102,9 +102,12 @@ html[data-accent][data-theme] button:is(
   .pos-shell .pos-right > .pdt-content::-webkit-scrollbar-thumb { background: #94a3b866; border-radius: 4px; }
 }
 
-/* Settings page: cards flow into two balanced columns, one on narrow screens */
-html[data-theme] .pos-shell .pos-settings { display: block; columns: 280px 2; column-gap: 14px; padding: 14px; color: var(--tx); }
-html[data-theme] .pos-shell .pos-settings section { display: inline-block; width: 100%; box-sizing: border-box; margin: 0 0 14px; break-inside: avoid; }
+/* Settings page: a tab bar, then the chosen section in one card */
+html[data-theme] .pos-shell .pos-settings { display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; padding: 14px; color: var(--tx); }
+html[data-theme] .pos-shell .pos-settings section { width: 100%; box-sizing: border-box; }
+.pos-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.pos-tabs button { padding: 9px 14px; border: 1px solid var(--sx-line); border-radius: 12px; background: var(--sx-soft); color: var(--tx); font: 700 .85rem Inter, sans-serif; cursor: pointer; }
+.pos-tabs button[aria-selected="true"] { background: var(--pos-btn); color: #fff; }
 html[data-theme] .pos-shell .pos-settings .pos-swatches { gap: 6px; }
 html[data-theme] .pos-shell .pos-settings .pos-devices { margin: 0; padding: 0; border: 0; }
 html[data-theme] .pos-shell .pos-settings .pos-devices > button { width: 100%; margin-top: 8px; }
