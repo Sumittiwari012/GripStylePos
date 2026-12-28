@@ -140,6 +140,7 @@ function PurchaseMasterList() {
 }
         columns={columns}
         rowKey="invoiceNumber"
+        phoneKey="customerMobile"
         buildDetailEndpoint={(fromDate, toDate) =>
           `${API_BASE_URL}/getPurchaseDetails?CounterId=${encodeURIComponent(counterId)}&FromDate=${fromDate}&ToDate=${toDate}`
         }

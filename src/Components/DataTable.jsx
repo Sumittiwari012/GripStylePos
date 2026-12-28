@@ -23,12 +23,13 @@ const toDateParam = (date) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowKey, buildDetailEndpoint, detailColumns }) {
+function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowKey, buildDetailEndpoint, detailColumns, phoneKey }) {
   const today = toDateParam(new Date());
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
 
   const [rows, setRows] = useState([]);
+  const [digits, setDigits] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -110,6 +111,11 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowK
     };
   }, [resolvedEndpoint]);
 
+  // Search by the last 4 digits of the phone number, within the loaded rows
+  const shownRows = phoneKey && digits
+    ? rows.filter((row) => String(row[phoneKey] ?? '').replace(/\D/g, '').slice(-4).includes(digits))
+    : rows;
+
   return (
     <div style={styles.wrapper}>
       {title && <h2 style={styles.title}>{title}</h2>}
@@ -144,6 +150,20 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowK
           >
             Today
           </button>
+          {phoneKey && (
+            <label style={styles.filterLabel}>
+              Phone (last 4 digits)
+              <input
+                type="search"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="e.g. 9539"
+                value={digits}
+                onChange={(e) => setDigits(e.target.value.replace(/\D/g, ''))}
+                style={styles.dateInput}
+              />
+            </label>
+          )}
         </div>
       )}
 
@@ -151,7 +171,7 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowK
       {error && <p style={styles.error}>{error}</p>}
 
       {!loading && !error && (
-        rows.length > 0 ? (
+        shownRows.length > 0 ? (
           <div style={styles.tableScroll}>
             <table style={styles.table}>
               <thead>
@@ -162,7 +182,7 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowK
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, i) => {
+                {shownRows.map((row, i) => {
                   const key = rowKey ? row[rowKey] : undefined;
                   const isOpen = detailColumns != null && openKey === key;
                   return (
@@ -195,7 +215,11 @@ function DataTable({ endpoint, buildEndpoint, columns, title, emptyMessage, rowK
             </table>
           </div>
         ) : (
-          <p>{emptyMessage || 'No records found.'}</p>
+          <p>
+            {rows.length > 0
+              ? `No match for ${digits} between these dates.`
+              : emptyMessage || 'No records found.'}
+          </p>
         )
       )}
     </div>
