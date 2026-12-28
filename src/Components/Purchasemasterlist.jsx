@@ -109,9 +109,6 @@ function PurchaseMasterList() {
       label: '',
       render: row => (
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button onClick={() => openInvoice(row.invoiceNumber, 'print')} style={actionStyle('#2C6B4B')}>
-            Print
-          </button>
           <button onClick={() => openInvoice(row.invoiceNumber, 'send')} style={actionStyle('#128C4A')}>
             Send Bill
           </button>
