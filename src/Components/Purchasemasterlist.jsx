@@ -95,11 +95,6 @@ function PurchaseMasterList() {
       render: row => new Date(row.purchaseDate).toLocaleDateString()
     },
     {
-      key: 'isReturned',
-      label: 'Ret',
-      render: row => row.isReturned ? 'Y' : 'N'
-    },
-    {
       key: 'print',
       label: '',
       render: row => (
