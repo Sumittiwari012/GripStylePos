@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import GripStyleLogo from "../assets/gripstyle-logo.png";
 import Barcode from 'react-barcode';
 import jsPDF from 'jspdf';
@@ -7,8 +7,9 @@ import html2canvas from 'html2canvas';
 // Official Meta WhatsApp Cloud API is called securely by the backend.
 const WHATSAPP_API_URL = 'https://gripstyleapi.runasp.net/api/WhatsAppMessage/SendInvoice';
 
-// compact: no bill preview, only Print and Send (used by the Invoices list)
-function InvoiceBill({ invoice, onClose, compact = false }) {
+// mode (used by the Invoices list, no bill preview):
+//   'print' prints straight away and closes; 'send' sends on WhatsApp and shows the result
+function InvoiceBill({ invoice, onClose, mode }) {
   const { invoiceNumber, customer, cart, totalAmount, discount, taxAmount, payableAmount, payments, completedAt } = invoice;
 
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
@@ -208,12 +209,25 @@ const handleSendWhatsApp = async () => {
   }
 };
 
+  const started = useRef(false); // stops a second print or send
+  useEffect(() => {
+    if (!mode || started.current) return;
+    started.current = true;
+    if (mode === 'print') {
+      handlePrint(); // copies the bill into its own frame, so it is safe to close now
+      onClose();
+    } else {
+      handleSendWhatsApp();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div style={styles.overlay}>
-      <div style={compact ? { ...styles.modalWindow, ...styles.compactWindow } : styles.modalWindow}>
-        {compact && <p style={styles.compactTitle}>Invoice {invoiceNumber}</p>}
-        {/* Hidden in compact mode, but still rendered so Print has the bill to print */}
-        <div style={{ display: compact ? 'none' : 'block' }}>
+    <div style={mode === 'print' ? { display: 'none' } : styles.overlay}>
+      <div style={mode ? { ...styles.modalWindow, ...styles.compactWindow } : styles.modalWindow}>
+        {mode && <p style={styles.compactTitle}>Invoice {invoiceNumber}</p>}
+        {/* Hidden when there is a mode, but still rendered so there is a bill to print */}
+        <div style={{ display: mode ? 'none' : 'block' }}>
         <div id="invoice-print-area" style={styles.printArea}>
 
           {/* Header Section */}
@@ -431,17 +445,17 @@ const handleSendWhatsApp = async () => {
         </div>
         </div>
 
-        <div style={styles.actions}>
+        {!mode && <div style={styles.actions}>
           <button style={styles.printButton} onClick={handlePrint}>Print</button>
           <button
             style={styles.whatsappButton}
             onClick={handleSendWhatsApp}
             disabled={isSendingWhatsApp}
           >
-            {isSendingWhatsApp ? 'Sending...' : compact ? 'Send' : 'Send via WhatsApp'}
+            {isSendingWhatsApp ? 'Sending...' : 'Send via WhatsApp'}
           </button>
-          {!compact && <button style={styles.newSaleButton} onClick={onClose}>New Sale</button>}
-        </div>
+          <button style={styles.newSaleButton} onClick={onClose}>New Sale</button>
+        </div>}
 
         {whatsappStatus && (
           <div
@@ -455,7 +469,7 @@ const handleSendWhatsApp = async () => {
             {whatsappStatus}
           </div>
         )}
-        {compact && <button style={styles.closeLink} onClick={onClose}>Close</button>}
+        {mode && <button style={styles.closeLink} onClick={onClose}>Close</button>}
       </div>
     </div>
   );

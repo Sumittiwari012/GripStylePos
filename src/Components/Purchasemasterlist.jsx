@@ -11,6 +11,16 @@ const toDateParam = (date) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+const actionStyle = (color) => ({
+  padding: '4px 10px',
+  fontSize: '11px',
+  border: 'none',
+  borderRadius: '4px',
+  backgroundColor: color,
+  color: 'white',
+  cursor: 'pointer'
+});
+
 function PurchaseMasterList() {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
@@ -18,7 +28,7 @@ function PurchaseMasterList() {
   const counterId = localStorage.getItem('counterId');
   const today = toDateParam(new Date());
 
-  const handlePrint = async (invoiceNumber) => {
+  const openInvoice = async (invoiceNumber, mode) => {
     try {
       const response = await fetch(
   `${API_BASE_URL}/getTransactionDetails?invoiceNumber=${encodeURIComponent(invoiceNumber)}`
@@ -57,7 +67,7 @@ function PurchaseMasterList() {
         completedAt: data.purchaseDate
       };
 
-      setSelectedInvoice(invoiceData);
+      setSelectedInvoice({ invoice: invoiceData, mode });
     }
     catch (err) {
       console.error(err);
@@ -98,20 +108,14 @@ function PurchaseMasterList() {
       key: 'print',
       label: '',
       render: row => (
-        <button
-          onClick={() => handlePrint(row.invoiceNumber)}
-          style={{
-            padding: '4px 8px',
-            fontSize: '11px',
-            border: 'none',
-            borderRadius: '4px',
-            backgroundColor: '#2C6B4B',
-            color: 'white',
-            cursor: 'pointer'
-          }}
-        >
-          Print
-        </button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button onClick={() => openInvoice(row.invoiceNumber, 'print')} style={actionStyle('#2C6B4B')}>
+            Print
+          </button>
+          <button onClick={() => openInvoice(row.invoiceNumber, 'send')} style={actionStyle('#128C4A')}>
+            Send Bill
+          </button>
+        </div>
       )
     }
   ];
@@ -146,8 +150,8 @@ function PurchaseMasterList() {
 
       {selectedInvoice && (
         <InvoiceBill
-          invoice={selectedInvoice}
-          compact
+          invoice={selectedInvoice.invoice}
+          mode={selectedInvoice.mode}
           onClose={() => setSelectedInvoice(null)}
         />
       )}
