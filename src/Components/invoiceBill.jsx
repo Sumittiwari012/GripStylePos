@@ -7,7 +7,8 @@ import html2canvas from 'html2canvas';
 // Official Meta WhatsApp Cloud API is called securely by the backend.
 const WHATSAPP_API_URL = 'https://gripstyleapi.runasp.net/api/WhatsAppMessage/SendInvoice';
 
-function InvoiceBill({ invoice, onClose }) {
+// compact: no bill preview, only Print and Send (used by the Invoices list)
+function InvoiceBill({ invoice, onClose, compact = false }) {
   const { invoiceNumber, customer, cart, totalAmount, discount, taxAmount, payableAmount, payments, completedAt } = invoice;
 
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
@@ -191,18 +192,17 @@ const handleSendWhatsApp = async () => {
 
     const data = await res.json().catch(() => ({}));
 
-    if (!res.ok) {
-      throw new Error(data.error || data.message || `Request failed (${res.status})`);
+    if (res.ok && data.status === 'Submitted') {
+      setWhatsappStatus(`Accepted by Meta${data.messageId ? ` (ID: ${data.messageId})` : ''}`);
+    } else if (!res.ok || /fail|reject/i.test(data.status || '')) {
+      const reason = data.error?.message || data.error || data.errorMessage || data.message || `Request failed (${res.status})`;
+      setWhatsappStatus(`Rejected: ${reason}`);
+    } else {
+      setWhatsappStatus(`Not confirmed. Server status: ${data.status || 'Unknown'}`);
     }
-
-    setWhatsappStatus(
-      data.status === 'Submitted'
-        ? `Invoice template accepted by Meta${data.messageId ? ` (ID: ${data.messageId})` : ''}.`
-        : `Message result: ${data.status || 'Unknown'}`
-    );
   } catch (err) {
     console.error('Official WhatsApp invoice send error:', err);
-    setWhatsappStatus(`Failed to send invoice: ${err.message}`);
+    setWhatsappStatus(`No response from server, so the result is unknown: ${err.message}`);
   } finally {
     setIsSendingWhatsApp(false);
   }
@@ -210,7 +210,10 @@ const handleSendWhatsApp = async () => {
 
   return (
     <div style={styles.overlay}>
-      <div style={styles.modalWindow}>
+      <div style={compact ? { ...styles.modalWindow, ...styles.compactWindow } : styles.modalWindow}>
+        {compact && <p style={styles.compactTitle}>Invoice {invoiceNumber}</p>}
+        {/* Hidden in compact mode, but still rendered so Print has the bill to print */}
+        <div style={{ display: compact ? 'none' : 'block' }}>
         <div id="invoice-print-area" style={styles.printArea}>
 
           {/* Header Section */}
@@ -426,6 +429,7 @@ const handleSendWhatsApp = async () => {
             />
           </div>
         </div>
+        </div>
 
         <div style={styles.actions}>
           <button style={styles.printButton} onClick={handlePrint}>Print</button>
@@ -434,14 +438,24 @@ const handleSendWhatsApp = async () => {
             onClick={handleSendWhatsApp}
             disabled={isSendingWhatsApp}
           >
-            {isSendingWhatsApp ? 'Sending...' : 'Send via WhatsApp'}
+            {isSendingWhatsApp ? 'Sending...' : compact ? 'Send' : 'Send via WhatsApp'}
           </button>
-          <button style={styles.newSaleButton} onClick={onClose}>New Sale</button>
+          {!compact && <button style={styles.newSaleButton} onClick={onClose}>New Sale</button>}
         </div>
 
         {whatsappStatus && (
-          <div style={styles.whatsappStatus}>{whatsappStatus}</div>
+          <div
+            role="status"
+            style={{
+              ...styles.whatsappStatus,
+              color: whatsappStatus.startsWith('Accepted') ? '#15803d'
+                : /^(Rejected|No )/.test(whatsappStatus) ? '#b91c1c' : '#333'
+            }}
+          >
+            {whatsappStatus}
+          </div>
         )}
+        {compact && <button style={styles.closeLink} onClick={onClose}>Close</button>}
       </div>
     </div>
   );
@@ -549,6 +563,9 @@ const styles = {
     fontWeight: 900,
     letterSpacing: '0.3px'
   },
+  compactWindow: { maxWidth: '340px', padding: '24px', color: '#000', textAlign: 'center' },
+  compactTitle: { margin: 0, fontWeight: 'bold', overflowWrap: 'anywhere' },
+  closeLink: { display: 'block', margin: '14px auto 0', border: 'none', background: 'none', color: '#555', textDecoration: 'underline', cursor: 'pointer' },
   actions: { display: 'flex', gap: '12px', marginTop: '20px' },
   printButton: { flex: 1, padding: '10px', border: '1px solid #000', backgroundColor: '#fff', fontWeight: 'bold', cursor: 'pointer', borderRadius: '4px' },
   whatsappButton: { flex: 1, padding: '10px', border: 'none', backgroundColor: '#25D366', color: '#fff', fontWeight: 'bold', cursor: 'pointer', borderRadius: '4px' },

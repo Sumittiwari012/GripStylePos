@@ -147,6 +147,7 @@ function PurchaseMasterList() {
       {selectedInvoice && (
         <InvoiceBill
           invoice={selectedInvoice}
+          compact
           onClose={() => setSelectedInvoice(null)}
         />
       )}
