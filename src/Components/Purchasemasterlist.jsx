@@ -125,14 +125,7 @@ function PurchaseMasterList() {
   const detailColumns = [
     { key: 'productName', label: 'Product' },
     { key: 'barcode', label: 'Barcode' },
-    { key: 'quantity', label: 'Qty' },
-    { key: 'mrp', label: 'MRP', render: row => `₹${Number(row.mrp).toFixed(2)}` },
-    { key: 'discount', label: 'Discount', render: row => `₹${Number(row.discount).toFixed(2)}` },
-    {
-      key: 'salePrice',
-      label: 'Sale Value',
-      render: row => `₹${(Number(row.salePrice) * Number(row.quantity)).toFixed(2)}`
-    }
+    { key: 'quantity', label: 'Qty' }
   ];
 
   // ── Guard: don't hit the API without a CounterId, it's a required param now ──
