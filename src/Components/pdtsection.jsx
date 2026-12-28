@@ -405,25 +405,6 @@ function Pdtsection() {
             {navItem('report', 'Report')}
             {isAdmin && navItem('admin', 'Admin')}
             {navItem('settings', 'Settings')}
-            <li>
-              <button onClick={handleFreeze} className="pdt-nav-button" aria-label="Freeze">
-                <span className="pdt-nav-icon">{NAV_ICONS.freeze}</span>
-                <span className="pdt-nav-label">Freeze</span>
-              </button>
-            </li>
-            <li>
-              <button
-                onClick={handleAuthToggle}
-                className="pdt-nav-button pdt-nav-button--logout"
-                disabled={loggingOut}
-                aria-label={loggingOut ? 'Logging out...' : 'Logout'}
-              >
-                <span className="pdt-nav-icon">{NAV_ICONS.logout}</span>
-                <span className="pdt-nav-label">
-                  {loggingOut ? 'Logging out...' : 'Logout'}
-                </span>
-              </button>
-            </li>
           </ul>
         </nav>
 
@@ -514,6 +495,18 @@ function Pdtsection() {
                 <section>
                   <h3>Devices</h3>
                   <DeviceSettings />
+                </section>
+
+                <section>
+                  <h3>Account</h3>
+                  <button
+                    type="button"
+                    onClick={handleAuthToggle}
+                    disabled={loggingOut}
+                    style={{ width: '100%', padding: '10px', border: 'none', borderRadius: '8px', background: '#e11d48', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {loggingOut ? 'Logging out...' : 'Logout'}
+                  </button>
                 </section>
               </div>
             </main>
