@@ -393,7 +393,7 @@ function Pdtsection() {
 
   return (
     <>
-      <div className={`pos-shell${activeView === 'products' ? ' pos-shell--billing' : ''}${navOpen ? ' pos-shell--nav-open' : ''}`}>
+      <div className={`pos-shell pos-shell--billing${navOpen ? ' pos-shell--nav-open' : ''}`}>
         <nav className="pos-nav">
           <button type="button" className="pos-burger" onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-label="Menu">
             ☰ <span>KyzenPos</span>
@@ -509,6 +509,10 @@ function Pdtsection() {
                       <input type="checkbox" checked={display[key]} onChange={(e) => changeDisplay(key, e.target.checked)} />
                     </label>
                   ))}
+                </section>
+
+                <section>
+                  <h3>Devices</h3>
                   <DeviceSettings />
                 </section>
               </div>
@@ -530,11 +534,10 @@ function Pdtsection() {
           )}
         </div>
 
-        {activeView === 'products' && (
-          <div className="pos-bill">
-            <BillingSection products={products} cart={cart} setCart={setCart} panelOpacity={panelOpacity} />
-          </div>
-        )}
+        {/* The current bill stays on screen; other pages open beside it */}
+        <div className="pos-bill">
+          <BillingSection products={products} cart={cart} setCart={setCart} panelOpacity={panelOpacity} />
+        </div>
       </div>
 
       {isFrozen && (

@@ -91,3 +91,22 @@ html[data-accent][data-theme] button:is(
   background: radial-gradient(circle closest-side, #fff, transparent), conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
 .pos-wheel span { position: absolute; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000a; transform: translate(-50%, -50%); box-sizing: border-box; pointer-events: none; }
 .pos-wheel-box input[type="range"] { width: 180px; flex: none; }
+
+/* Scrollbar of the page panel: no arrow buttons, and clear of the rounded corners.
+   Chrome ignores ::-webkit-scrollbar while scrollbar-width or scrollbar-color is set. */
+@supports selector(::-webkit-scrollbar) {
+  .pos-shell .pos-right > .pdt-content { scrollbar-width: auto; scrollbar-color: auto; }
+  .pos-shell .pos-right > .pdt-content::-webkit-scrollbar { width: 8px; height: 8px; }
+  .pos-shell .pos-right > .pdt-content::-webkit-scrollbar-button { display: none; }
+  .pos-shell .pos-right > .pdt-content::-webkit-scrollbar-track { background: transparent; margin: 22px 0; }
+  .pos-shell .pos-right > .pdt-content::-webkit-scrollbar-thumb { background: #94a3b866; border-radius: 4px; }
+}
+
+/* Settings page: cards flow into two balanced columns, one on narrow screens */
+html[data-theme] .pos-shell .pos-settings { display: block; columns: 280px 2; column-gap: 14px; padding: 14px; color: var(--tx); }
+html[data-theme] .pos-shell .pos-settings section { display: inline-block; width: 100%; box-sizing: border-box; margin: 0 0 14px; break-inside: avoid; }
+html[data-theme] .pos-shell .pos-settings .pos-swatches { gap: 6px; }
+html[data-theme] .pos-shell .pos-settings .pos-devices { margin: 0; padding: 0; border: 0; }
+html[data-theme] .pos-shell .pos-settings .pos-devices > button { width: 100%; margin-top: 8px; }
+html[data-theme] .pos-shell .pos-settings .pos-devices-row > * { flex: 1; min-width: 0; }
+html[data-theme] .pos-shell .pos-settings .pos-devices label { border-color: var(--sx-line); margin-top: 12px; padding-top: 10px; }

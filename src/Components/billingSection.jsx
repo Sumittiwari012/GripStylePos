@@ -619,6 +619,8 @@ function BillingSection({ products = [], cart = [], setCart, panelOpacity = 100 
     if (isCustomerWindowOpen || isQuotationListOpen || isPaymentWindowOpen || completedInvoice ||
         document.querySelector('.pdt-overlay, .cds-overlay')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Typing or scanning inside another page (Returns, Invoices, Settings...) stays there
+    if (e.target.closest?.('.pos-right') && !e.target.closest('.pdt-product-listing')) return;
     const scan = scanRef.current;
     const fast = e.timeStamp - scan.last < 50; // scanners type far faster than people
 
