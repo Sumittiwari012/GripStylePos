@@ -263,7 +263,13 @@ function Pdtsection() {
       return;
     }
 
-    if (!window.confirm('Log out? A settlement request will be sent to the admin.')) return;
+    const entered = window.prompt('Count all the cash in the drawer, including petty cash, and enter the amount to log out.');
+    if (entered === null) return;
+    const cashCounted = Number(entered);
+    if (entered.trim() === '' || !Number.isFinite(cashCounted) || cashCounted < 0) {
+      setLogoutError('Enter a valid cash amount to log out.');
+      return;
+    }
 
     setLoggingOut(true);
     try {
@@ -272,7 +278,8 @@ function Pdtsection() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: Number(userId),
-          counterId: Number(counterId)
+          counterId: Number(counterId),
+          cashCounted
         })
       });
 

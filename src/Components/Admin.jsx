@@ -51,6 +51,7 @@ function Admin() {
   const [error, setError] = useState('');
   const [decidingId, setDecidingId] = useState(null);
   const [comments, setComments] = useState({}); // request id -> text
+  const [audited, setAudited] = useState({}); // request id -> amount counted by the auditor
 
   // Cash and petty cash arrive with each request, totalled for that login session
   const renderMoney = (s, amount, count, one, many) => {
@@ -111,7 +112,7 @@ function Admin() {
       const response = await fetch(`${API_BASE_URL}/api/SettlementRequest/decide`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, accepted, comment: comments[id] || '' })
+        body: JSON.stringify({ id, accepted, comment: comments[id] || '', auditedAmount: Number(audited[id]) })
       });
       const data = await response.json().catch(() => ({}));
 
@@ -121,7 +122,7 @@ function Admin() {
       }
 
       // Remove it from the pending list and refresh the history
-      setSettlements((prev) => prev.filter((s) => s.id !== id));
+      fetchPending();
       fetchSettlementRange();
     } catch (err) {
       console.error('Settlement decision error:', err);
@@ -298,26 +299,22 @@ function Admin() {
 
         {settlements.length > 0 && (
           <ul className="adm-list">
-            {settlements.map((s) => (
+            {Object.values(settlements.reduce((m, r) => ({ ...m, [r.counterId]: [...(m[r.counterId] || []), r] }), {})).map((list) => {
+              const s = list[list.length - 1]; // latest request of this counter
+              return (
               <li key={s.id} className="adm-request">
                 <div className="adm-request__who">
                   <span className="adm-request__name">{s.counterName}</span>
                   <span className="adm-muted">Counter #{s.counterId} · requested {fmtDateTime(s.createdDate)}{s.userId != null && ` by ${s.userName ?? 'User'} (ID ${s.userId})`}</span>
                   <span className="adm-muted">{sessionText(s)}</span>
                 </div>
-                <div className="adm-request__cash">
-                  <span className="adm-fieldlabel">Cash collected</span>
-                  {renderCash(s)}
-                </div>
-                <div className="adm-request__cash">
-                  <span className="adm-fieldlabel">Petty cash</span>
-                  {renderPetty(s)}
-                </div>
-                <div className="adm-request__cash adm-request__total">
-                  <span className="adm-fieldlabel">Total to settle</span>
-                  {renderTotal(s)}
-                </div>
+                <span className="adm-comment adm-muted">
+                  Covers {list.length} shift{list.length === 1 ? '' : 's'} since the last audit. Count all the set-aside cash, without petty cash.
+                </span>
                 <div className="adm-request__decide">
+                  <input className="adm-input" type="number" min="0" step="0.01" placeholder="Amount you counted"
+                    aria-label={`Amount counted for ${s.counterName}`} value={audited[s.id] ?? ''}
+                    onChange={(e) => setAudited((prev) => ({ ...prev, [s.id]: e.target.value }))} />
                   <input
                     className="adm-input"
                     type="text"
@@ -327,15 +324,16 @@ function Admin() {
                     value={comments[s.id] || ''}
                     onChange={(e) => setComments((prev) => ({ ...prev, [s.id]: e.target.value }))}
                   />
-                  <button className="adm-btn adm-btn--primary" disabled={decidingId !== null} onClick={() => handleDecision(s.id, true)}>
+                  <button className="adm-btn adm-btn--primary" disabled={decidingId !== null || !audited[s.id]} onClick={() => handleDecision(s.id, true)}>
                     Accept
                   </button>
-                  <button className="adm-btn adm-btn--ghost adm-btn--deny" disabled={decidingId !== null} onClick={() => handleDecision(s.id, false)}>
+                  <button className="adm-btn adm-btn--ghost adm-btn--deny" disabled={decidingId !== null || !audited[s.id]} onClick={() => handleDecision(s.id, false)}>
                     Deny
                   </button>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
@@ -403,6 +401,17 @@ function Admin() {
                 <span role="cell" className="adm-right" data-label="Status"><SettlementPill accepted={s.accepted} /></span>
                 {s.userId != null && <span role="cell" className="adm-comment adm-muted">By: {s.userName ?? 'User'} (ID {s.userId})</span>}
                 <span role="cell" className="adm-comment adm-muted">{sessionText(s)}</span>
+                {s.countedAmount != null && (
+                  <span role="cell" className="adm-comment adm-muted">
+                    Cashier counted {money(s.countedAmount)} · set aside {money(s.countedAmount - s.sessionPetty)} · difference {money(s.countedAmount - s.sessionPetty - s.cashAmount)}
+                    {s.cashAttempts > 0 && ` · wrong attempts: ${s.cashAttempts}`}
+                  </span>
+                )}
+                {s.auditedAmount != null && (
+                  <span role="cell" className="adm-comment">
+                    Audit: counted {money(s.auditedAmount)} · expected {money(s.expectedAmount)} · difference {money(s.auditedAmount - s.expectedAmount)}
+                  </span>
+                )}
                 {s.comment && <span role="cell" className="adm-comment adm-muted">Comment: {s.comment}</span>}
               </div>
             ))}
