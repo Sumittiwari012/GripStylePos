@@ -50,7 +50,6 @@ export default function PettyCashConfirm() {
 
   if (!counterId) return null;
 
-  const diff = actual === '' ? 0 : Number(actual) - Number(info?.pending || 0);
   const row = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' };
 
   return (
@@ -61,7 +60,7 @@ export default function PettyCashConfirm() {
           <strong>Petty cash: {money(info.total)}</strong>
           {info.difference !== 0 && (
             <span className="rp-error">
-              {info.difference < 0 ? 'Short' : 'Excess'} {money(Math.abs(info.difference))} reported
+              Difference reported: {money(Math.abs(info.difference))}
             </span>
           )}
           {!info.hasPending ? (
@@ -72,14 +71,13 @@ export default function PettyCashConfirm() {
               {!reporting ? (
                 <>
                   <button type="button" disabled={saving} onClick={() => submit(info.pending)}>Accept</button>
-                  <button type="button" disabled={saving} onClick={() => setReporting(true)}>Report short / excess</button>
+                  <button type="button" disabled={saving} onClick={() => setReporting(true)}>Report</button>
                 </>
               ) : (
                 <>
                   <input type="number" min="0" step="0.01" placeholder="Amount received"
                     value={actual} onChange={(e) => setActual(e.target.value)} />
-                  {diff !== 0 && <span>{diff < 0 ? 'Short' : 'Excess'} {money(Math.abs(diff))}</span>}
-                  <button type="button" disabled={saving || actual === '' || diff === 0} onClick={() => submit(Number(actual))}>Submit</button>
+                  <button type="button" disabled={saving || actual === ''} onClick={() => submit(Number(actual))}>Submit</button>
                   <button type="button" disabled={saving} onClick={() => setReporting(false)}>Cancel</button>
                 </>
               )}
