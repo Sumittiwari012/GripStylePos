@@ -63,22 +63,11 @@ function Admin() {
       </span>
     );
   };
-  const renderCash = (s) => renderMoney(s, s.cashAmount, s.cashCount, 'payment', 'payments');
   const renderPetty = (s) => renderMoney(s, s.pettyAmount, s.pettyCount, 'entry', 'entries');
 
   const sessionText = (s) => (s.loginTime
     ? `Login ${fmtDateTime(s.loginTime)} · Logout ${s.logoutTime ? fmtDateTime(s.logoutTime) : 'not yet'}`
     : 'Session not found');
-
-  const renderTotal = (s) => {
-    if (!s.loginTime) return <span className="adm-muted">Unavailable</span>;
-    return (
-      <span className="adm-cash">
-        <span className="adm-cash__amount">{money(Number(s.cashAmount) + Number(s.pettyAmount))}</span>
-        <span className="adm-cash__count">cash + petty</span>
-      </span>
-    );
-  };
 
   const fetchPending = async () => {
     setLoading(true);
@@ -343,7 +332,7 @@ function Admin() {
         <header className="adm-panel__head">
           <div>
             <h2 id="history-title" className="adm-title">Settlement history</h2>
-            <p className="adm-sub">Cash, petty cash and their total are shown for each login session.</p>
+            <p className="adm-sub">Petty cash is shown for each login session.</p>
           </div>
         </header>
 
@@ -384,9 +373,7 @@ function Admin() {
             <div className="adm-tr adm-tr--head adm-tr--settle" role="row">
               <span role="columnheader">Counter</span>
               <span role="columnheader">Requested</span>
-              <span role="columnheader" className="adm-right">Cash</span>
               <span role="columnheader" className="adm-right">Petty cash</span>
-              <span role="columnheader" className="adm-right">Total</span>
               <span role="columnheader" className="adm-right">Status</span>
             </div>
             {settlementRangeResults.map((s) => (
@@ -395,9 +382,7 @@ function Admin() {
                   {s.counterName} <span className="adm-muted">#{s.counterId}</span>
                 </span>
                 <span role="cell" className="adm-muted" data-label="Requested">{fmtDateTime(s.createdDate)}</span>
-                <span role="cell" className="adm-right" data-label="Cash">{renderCash(s)}</span>
                 <span role="cell" className="adm-right" data-label="Petty cash">{renderPetty(s)}</span>
-                <span role="cell" className="adm-right" data-label="Total">{renderTotal(s)}</span>
                 <span role="cell" className="adm-right" data-label="Status"><SettlementPill accepted={s.accepted} /></span>
                 {s.userId != null && <span role="cell" className="adm-comment adm-muted">By: {s.userName ?? 'User'} (ID {s.userId})</span>}
                 <span role="cell" className="adm-comment adm-muted">{sessionText(s)}</span>
@@ -685,7 +670,7 @@ const css = `
 }
 .adm-tr:last-child { border-bottom: none; }
 .adm-tr--head { background: #f4f5f8; color: var(--ink-soft); font-size: 0.8rem; font-weight: 600; }
-.adm-tr--settle { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 100px; }
+.adm-tr--settle { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 100px; }
 .adm-tr--petty { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 100px; }
 .adm-tr:not(.adm-tr--head):hover { background: #fafbfc; }
 
@@ -739,7 +724,7 @@ const css = `
   .adm-request__total { padding-left: 0; border-left: 0; }
   .adm-table { overflow-x: auto; }
   .adm-tr { gap: 8px; }
-  .adm-tr--settle { min-width: 620px; }
+  .adm-tr--settle { min-width: 420px; }
   .adm-tr--petty { min-width: 420px; }
   .adm-sum { width: 100%; margin-left: 0; align-items: flex-start; text-align: left; }
 }
