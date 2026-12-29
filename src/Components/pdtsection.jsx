@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import './pdtsection.css';
 import DeviceSettings from './DeviceSettings';
 import SettingsTabs from './SettingsTabs';
+import UserInfo from './UserInfo';
 import BillingSection from './billingSection';
 import PurchaseMasterList from './Purchasemasterlist';
 import ReturnSection from './returnsection';
 import Report from './report';
 import LoginPage from './LoginPage';
-import PettyCashCheck from './PettyCashCheck';
 import Admin from './Admin';
 import './glassTheme.css';
 import './sectionTheme.css';
@@ -214,7 +214,6 @@ function Pdtsection() {
   const FREEZE_PASSWORD = '1234';
 
 
-  const [pettyCashAccepted, setPettyCashAccepted] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
     return localStorage.getItem('isLoggedIn') === 'true';
   });
@@ -249,7 +248,6 @@ function Pdtsection() {
     setIsAdmin(false);
     setCounterId('');
     setUserId('');
-    setPettyCashAccepted(false);
     setLogoutError('');
     setSettlementPending(false);
     localStorage.removeItem('isLoggedIn');
@@ -365,16 +363,6 @@ function Pdtsection() {
   if (!isLoggedIn) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
-  if (!isAdmin && !pettyCashAccepted) {
-    return (
-      <PettyCashCheck
-        counterId={counterId}
-        userId={userId}
-        onAccepted={() => setPettyCashAccepted(true)}
-        onDenied={clearSession}
-      />
-    );
-  }
 
   // Icon-only nav item: shows the emoji/icon always, reveals the
   // label as a tooltip on hover via the .pdt-nav-label span.
@@ -413,6 +401,7 @@ function Pdtsection() {
           {activeView !== 'products' && (
             <header className="pos-top">
               <h1>{{ products: 'Billing', invoices: 'Invoices', returns: 'Returns', report: 'Reports', admin: 'Admin', settings: 'Settings' }[activeView]}</h1>
+              <UserInfo userId={userId} counterId={counterId} isAdmin={isAdmin} />
             </header>
           )}
 
@@ -515,6 +504,7 @@ function Pdtsection() {
                     id: 'account', icon: '👤', title: 'Account',
                     content: (
                       <>
+                  <div style={{ display: "flex", marginBottom: 12 }}><UserInfo userId={userId} counterId={counterId} isAdmin={isAdmin} /></div>
                   <button
                     type="button"
                     onClick={handleAuthToggle}

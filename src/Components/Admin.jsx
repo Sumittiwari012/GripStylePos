@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import SetPettyCash from './SetPettyCash';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
@@ -279,14 +280,8 @@ function Admin() {
 
   // ---- Add Petty Cash state ----
   const [counters, setCounters] = useState([]);
-  const [selectedCounterId, setSelectedCounterId] = useState('');
-  const [amount, setAmount] = useState('');
   const [loadingCounters, setLoadingCounters] = useState(true);
-  const [submittingPettyCash, setSubmittingPettyCash] = useState(false);
   const [pettyCashError, setPettyCashError] = useState('');
-  const [pettyCashSuccess, setPettyCashSuccess] = useState('');
-
-  const [selectedDate, setSelectedDate] = useState(todayIso());
 
   const fetchCounters = async () => {
     setLoadingCounters(true);
@@ -312,64 +307,6 @@ function Admin() {
   useEffect(() => {
     fetchCounters();
   }, []);
-
-  const handleAddPettyCash = async () => {
-    setPettyCashError('');
-    setPettyCashSuccess('');
-
-    if (!selectedCounterId) {
-      setPettyCashError('Please select a counter.');
-      return;
-    }
-    if (!selectedDate) {
-      setPettyCashError('Please select a date.');
-      return;
-    }
-    const parsedAmount = parseFloat(amount);
-    if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-      setPettyCashError('Please enter a valid amount.');
-      return;
-    }
-
-    // Admin's user id — adjust the source (auth context, session, etc.)
-    // to match however your app tracks the logged-in admin.
-    const userId = localStorage.getItem('userId');
-    if (!userId) {
-      setPettyCashError('No logged-in user found. Please log in again.');
-      return;
-    }
-
-    setSubmittingPettyCash(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/PettyCash/add`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: Number(userId),
-          counterId: Number(selectedCounterId),
-          pettyCash: parsedAmount,
-          date: selectedDate
-        })
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        setPettyCashError(data.message || 'Could not add petty cash.');
-        return;
-      }
-
-      setPettyCashSuccess(`Petty cash of ${money(parsedAmount)} added successfully.`);
-      setSelectedCounterId('');
-      setAmount('');
-      // Refresh the range view so the new entry shows up if it falls in the current window
-      fetchPettyCashRange();
-    } catch (err) {
-      console.error('Add petty cash error:', err);
-      setPettyCashError('Could not reach the server. Please try again.');
-    } finally {
-      setSubmittingPettyCash(false);
-    }
-  };
 
   // ---- Petty cash by date range state ----
   const [pettyCashRangeStart, setPettyCashRangeStart] = useState(todayIso());
@@ -581,56 +518,8 @@ function Admin() {
         <div className="adm-split">
           {/* Add form */}
           <div className="adm-form">
-            <h3 className="adm-subtitle">Add petty cash</h3>
-
-            <Notice kind="error">{pettyCashError}</Notice>
-            <Notice kind="success">{pettyCashSuccess}</Notice>
-
-            <label className="adm-field">
-              <span className="adm-fieldlabel">Counter</span>
-              <select
-                className="adm-input"
-                value={selectedCounterId}
-                onChange={(e) => setSelectedCounterId(e.target.value)}
-                disabled={loadingCounters}
-              >
-                <option value="">{loadingCounters ? 'Loading counters…' : 'Select a counter'}</option>
-                {counters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.counterName}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="adm-form__row">
-              <label className="adm-field">
-                <span className="adm-fieldlabel">Date</span>
-                <input
-                  className="adm-input"
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                />
-              </label>
-              <label className="adm-field">
-                <span className="adm-fieldlabel">Amount (₹)</span>
-                <input
-                  className="adm-input"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <button className="adm-btn adm-btn--primary adm-btn--block" onClick={handleAddPettyCash} disabled={submittingPettyCash}>
-              {submittingPettyCash ? 'Adding…' : 'Add petty cash'}
-            </button>
+            <h3 className="adm-subtitle">Set petty cash</h3>
+            <SetPettyCash onSaved={fetchPettyCashRange} />
           </div>
 
           {/* History */}
