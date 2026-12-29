@@ -811,6 +811,20 @@ const css = `
 @media (prefers-reduced-motion: reduce) {
   .adm-btn { transition: none; }
 }
+
+/* The page sits beside the bill, so lay out by its own width, not the screen's */
+.adm { container-type: inline-size; }
+@container (max-width: 820px) {
+  .adm-split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .adm-panel { padding: 16px 14px; }
+  .adm-request { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .adm-request__total { padding-left: 0; border-left: 0; }
+  .adm-table { overflow-x: auto; }
+  .adm-tr { gap: 8px; }
+  .adm-tr--settle { min-width: 620px; }
+  .adm-tr--petty { min-width: 420px; }
+  .adm-sum { width: 100%; margin-left: 0; align-items: flex-start; text-align: left; }
+}
 `;
 
 export default Admin;
