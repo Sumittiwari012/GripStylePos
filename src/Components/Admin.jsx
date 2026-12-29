@@ -26,6 +26,12 @@ function StatusPill({ accepted }) {
   );
 }
 
+// Settlement: null = pending, true = accepted, false = denied
+function SettlementPill({ accepted }) {
+  if (accepted === false) return <span className="adm-pill adm-pill--bad">Denied</span>;
+  return <StatusPill accepted={accepted} />;
+}
+
 function Notice({ kind, children }) {
   if (!children) return null;
   return (
@@ -45,7 +51,8 @@ function Admin() {
   const [settlements, setSettlements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [approvingId, setApprovingId] = useState(null);
+  const [decidingId, setDecidingId] = useState(null);
+  const [comments, setComments] = useState({}); // request id -> text
 
   // ---- Counter-wise cash (same /DateRangeReport endpoint the Report page uses) ----
   // key: "counterId|yyyy-MM-dd"  ->  { loading } | { error } | { amount, count }
@@ -209,29 +216,30 @@ function Admin() {
     fetchPending();
   }, []);
 
-  const handleApprove = async (counterId, id) => {
-    setApprovingId(id);
+  const handleDecision = async (id, accepted) => {
+    setDecidingId(id);
     setError('');
     try {
-      const response = await fetch(`${API_BASE_URL}/api/SettlementRequest/accept`, {
+      const response = await fetch(`${API_BASE_URL}/api/SettlementRequest/decide`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ counterId })
+        body: JSON.stringify({ id, accepted, comment: comments[id] || '' })
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.message || 'Could not approve settlement.');
+        setError(data.message || 'Could not save the decision.');
         return;
       }
 
-      // Remove it from the list once approved
+      // Remove it from the pending list and refresh the history
       setSettlements((prev) => prev.filter((s) => s.id !== id));
+      fetchSettlementRange();
     } catch (err) {
-      console.error('Approve settlement error:', err);
+      console.error('Settlement decision error:', err);
       setError('Could not reach the server. Please try again.');
     } finally {
-      setApprovingId(null);
+      setDecidingId(null);
     }
   };
 
@@ -391,8 +399,8 @@ function Admin() {
               {loading
                 ? 'Checking for requests…'
                 : settlements.length === 0
-                ? "Today's requests will appear here."
-                : `${settlements.length} request${settlements.length === 1 ? '' : 's'} from today`}
+                ? 'New requests will appear here.'
+                : `${settlements.length} request${settlements.length === 1 ? '' : 's'} waiting`}
             </p>
           </div>
           <button className="adm-btn adm-btn--ghost" onClick={fetchPending} disabled={loading}>
@@ -403,7 +411,7 @@ function Admin() {
         <Notice kind="error">{error}</Notice>
 
         {!loading && settlements.length === 0 && !error && (
-          <Empty>Nothing to approve right now. New requests show up here after a counter starts a settlement.</Empty>
+          <Empty>Nothing to review right now. New requests show up here after a counter applies for settlement.</Empty>
         )}
 
         {settlements.length > 0 && (
@@ -412,7 +420,7 @@ function Admin() {
               <li key={s.id} className="adm-request">
                 <div className="adm-request__who">
                   <span className="adm-request__name">{s.counterName}</span>
-                  <span className="adm-muted">Counter #{s.counterId} · requested at {fmtTime(s.createdDate)}</span>
+                  <span className="adm-muted">Counter #{s.counterId} · requested {fmtDateTime(s.createdDate)}</span>
                 </div>
                 <div className="adm-request__cash">
                   <span className="adm-fieldlabel">Cash collected</span>
@@ -426,13 +434,23 @@ function Admin() {
                   <span className="adm-fieldlabel">Total to settle</span>
                   {renderTotal(s)}
                 </div>
-                <button
-                  className="adm-btn adm-btn--primary"
-                  onClick={() => handleApprove(s.counterId, s.id)}
-                  disabled={approvingId === s.id}
-                >
-                  {approvingId === s.id ? 'Approving…' : 'Approve settlement'}
-                </button>
+                <div className="adm-request__decide">
+                  <input
+                    className="adm-input"
+                    type="text"
+                    maxLength={500}
+                    placeholder="Comment (optional)"
+                    aria-label={`Comment for ${s.counterName}`}
+                    value={comments[s.id] || ''}
+                    onChange={(e) => setComments((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                  />
+                  <button className="adm-btn adm-btn--primary" disabled={decidingId !== null} onClick={() => handleDecision(s.id, true)}>
+                    Accept
+                  </button>
+                  <button className="adm-btn adm-btn--ghost adm-btn--deny" disabled={decidingId !== null} onClick={() => handleDecision(s.id, false)}>
+                    Deny
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -499,7 +517,8 @@ function Admin() {
                 <span role="cell" className="adm-right" data-label="Cash">{renderCash(s)}</span>
                 <span role="cell" className="adm-right" data-label="Petty cash">{renderPetty(s)}</span>
                 <span role="cell" className="adm-right" data-label="Total">{renderTotal(s)}</span>
-                <span role="cell" className="adm-right" data-label="Status"><StatusPill accepted={s.accepted} /></span>
+                <span role="cell" className="adm-right" data-label="Status"><SettlementPill accepted={s.accepted} /></span>
+                {s.comment && <span role="cell" className="adm-comment adm-muted">Comment: {s.comment}</span>}
               </div>
             ))}
           </div>
@@ -715,6 +734,7 @@ const css = `
 }
 .adm-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .adm-pill--ok { background: var(--ok-bg); color: var(--ok); }
+.adm-pill--bad { background: var(--bad-bg); color: var(--bad); }
 .adm-pill--wait { background: var(--wait-bg); color: var(--wait); }
 
 /* cash figure */
@@ -743,7 +763,7 @@ const css = `
 .adm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .adm-request {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   padding: 14px 16px;
@@ -755,6 +775,10 @@ const css = `
 .adm-request__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .adm-request__name { font-weight: 700; font-size: 1rem; }
 .adm-request__total { padding-left: 14px; border-left: 1px solid #f0e3b8; }
+.adm-request__decide { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-request__decide .adm-input { flex: 1 1 220px; width: auto; }
+.adm .adm-btn--deny { color: var(--bad); }
+.adm-comment { grid-column: 1 / -1; overflow-wrap: anywhere; }
 
 /* tables (div grids so they can reflow on phones) */
 .adm-table { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }

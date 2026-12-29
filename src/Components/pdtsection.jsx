@@ -407,7 +407,7 @@ function Pdtsection() {
 
           {settlementPending && (
             <p className="pdt-alert">
-              Settlement pending — please complete today's settlement before logging out.
+              Please apply for settlement on the Report screen before logging out.
             </p>
           )}
           {logoutError && !settlementPending && (
