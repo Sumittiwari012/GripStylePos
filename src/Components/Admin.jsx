@@ -8,8 +8,6 @@ const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 // createdDate comes from the server as "2026-11-08T14:32:10..." (IST).
 // Take the date part as-is so the browser's timezone can never shift the day.
-const dayOf = (d) => String(d).slice(0, 10);
-const cashKey = (counterId, createdDate) => `${counterId}|${dayOf(createdDate)}`;
 
 const fmtTime = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fmtDate = (d) => new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -54,136 +52,28 @@ function Admin() {
   const [decidingId, setDecidingId] = useState(null);
   const [comments, setComments] = useState({}); // request id -> text
 
-  // ---- Counter-wise cash (same /DateRangeReport endpoint the Report page uses) ----
-  // key: "counterId|yyyy-MM-dd"  ->  { loading } | { error } | { amount, count }
-  const [cashByKey, setCashByKey] = useState({});
-
-  const loadCashFor = async (rows) => {
-    const unique = new Map();
-    rows.forEach((s) => unique.set(cashKey(s.counterId, s.createdDate), s));
-
-    await Promise.all(
-      [...unique.entries()].map(async ([key, s]) => {
-        const day = dayOf(s.createdDate);
-        setCashByKey((prev) => ({ ...prev, [key]: { loading: true } }));
-        try {
-          const params = new URLSearchParams({
-            startDate: day,
-            endDate: day,
-            counterId: s.counterId
-          });
-          const res = await fetch(`${API_BASE_URL}/DateRangeReport?${params}`);
-          if (!res.ok) throw new Error('Request failed');
-          const data = await res.json();
-          setCashByKey((prev) => ({
-            ...prev,
-            [key]: {
-              amount: Number(data?.cash?.totalAmount ?? 0),
-              count: data?.cash?.transactionCount ?? 0
-            }
-          }));
-        } catch (err) {
-          console.error('Cash lookup error:', err);
-          setCashByKey((prev) => ({ ...prev, [key]: { error: true } }));
-        }
-      })
-    );
-  };
-
-  const renderCash = (s) => {
-    const c = cashByKey[cashKey(s.counterId, s.createdDate)];
-    if (!c || c.loading) return <span className="adm-muted">Loading…</span>;
-    if (c.error) return <span className="adm-muted" title="Could not load cash for this counter">Unavailable</span>;
+  // Cash and petty cash arrive with each request, totalled for that login session
+  const renderMoney = (s, amount, count, one, many) => {
+    if (!s.loginTime) return <span className="adm-muted">Unavailable</span>;
     return (
       <span className="adm-cash">
-        <span className="adm-cash__amount">{money(c.amount)}</span>
-        <span className="adm-cash__count">
-          {c.count} transaction{c.count === 1 ? '' : 's'}
-        </span>
+        <span className="adm-cash__amount">{money(amount)}</span>
+        <span className="adm-cash__count">{count} {count === 1 ? one : many}</span>
       </span>
     );
   };
+  const renderCash = (s) => renderMoney(s, s.cashAmount, s.cashCount, 'payment', 'payments');
+  const renderPetty = (s) => renderMoney(s, s.pettyAmount, s.pettyCount, 'entry', 'entries');
 
-  // ---- Counter-wise petty cash (same date-range endpoint as the Petty cash history) ----
-  // key: "counterId|yyyy-MM-dd"  ->  { loading } | { error } | { amount, count }
-  const [pettyByKey, setPettyByKey] = useState({});
-
-  // One request covers every row: fetch the whole date span, then add up each counter's entries per day.
-  const loadPettyFor = async (rows) => {
-    if (!rows.length) return;
-
-    const keys = [...new Set(rows.map((s) => cashKey(s.counterId, s.createdDate)))];
-    const days = rows.map((s) => dayOf(s.createdDate)).sort();
-    const fromDate = days[0];
-    const toDate = days[days.length - 1];
-
-    setPettyByKey((prev) => {
-      const next = { ...prev };
-      keys.forEach((k) => { next[k] = { loading: true }; });
-      return next;
-    });
-
-    try {
-      const params = new URLSearchParams({ fromDate, toDate });
-      const res = await fetch(`${API_BASE_URL}/api/PettyCash/GetPettyCash?${params}`);
-      const data = await res.json();
-      if (!res.ok || !Array.isArray(data)) throw new Error('Request failed');
-
-      const totals = {};
-      data.forEach((p) => {
-        const k = cashKey(p.counterId, p.date);
-        const t = (totals[k] ||= { amount: 0, count: 0 });
-        t.amount += Number(p.pettyCash || 0);
-        t.count += 1;
-      });
-
-      setPettyByKey((prev) => {
-        const next = { ...prev };
-        keys.forEach((k) => { next[k] = totals[k] || { amount: 0, count: 0 }; });
-        return next;
-      });
-    } catch (err) {
-      console.error('Petty cash lookup error:', err);
-      setPettyByKey((prev) => {
-        const next = { ...prev };
-        keys.forEach((k) => { next[k] = { error: true }; });
-        return next;
-      });
-    }
-  };
-
-  const renderPetty = (s) => {
-    const c = pettyByKey[cashKey(s.counterId, s.createdDate)];
-    if (!c || c.loading) return <span className="adm-muted">Loading…</span>;
-    if (c.error) return <span className="adm-muted" title="Could not load petty cash for this counter">Unavailable</span>;
-    if (c.count === 0) return <span className="adm-muted">None given</span>;
-    return (
-      <span className="adm-cash">
-        <span className="adm-cash__amount">{money(c.amount)}</span>
-        <span className="adm-cash__count">
-          {c.count} entr{c.count === 1 ? 'y' : 'ies'}
-        </span>
-      </span>
-    );
-  };
-
-  // Cash + petty cash for one counter on one day
-  const amountsFor = (s) => {
-    const k = cashKey(s.counterId, s.createdDate);
-    const c = cashByKey[k];
-    const p = pettyByKey[k];
-    if (!c || !p || c.loading || p.loading) return { state: 'loading' };
-    if (c.error || p.error) return { state: 'error' };
-    return { state: 'ok', cash: c.amount, petty: p.amount, total: c.amount + p.amount };
-  };
+  const sessionText = (s) => (s.loginTime
+    ? `Login ${fmtDateTime(s.loginTime)} · Logout ${s.logoutTime ? fmtDateTime(s.logoutTime) : 'not yet'}`
+    : 'Session not found');
 
   const renderTotal = (s) => {
-    const a = amountsFor(s);
-    if (a.state === 'loading') return <span className="adm-muted">Loading…</span>;
-    if (a.state === 'error') return <span className="adm-muted" title="Cash or petty cash could not be loaded">Unavailable</span>;
+    if (!s.loginTime) return <span className="adm-muted">Unavailable</span>;
     return (
       <span className="adm-cash">
-        <span className="adm-cash__amount">{money(a.total)}</span>
+        <span className="adm-cash__amount">{money(Number(s.cashAmount) + Number(s.pettyAmount))}</span>
         <span className="adm-cash__count">cash + petty</span>
       </span>
     );
@@ -202,8 +92,6 @@ function Admin() {
       }
 
       setSettlements(data);
-      loadCashFor(data);
-      loadPettyFor(data);
     } catch (err) {
       console.error('Fetch pending settlements error:', err);
       setError('Could not reach the server. Please try again.');
@@ -271,8 +159,6 @@ function Admin() {
       }
 
       setSettlementRangeResults(data);
-      loadCashFor(data);
-      loadPettyFor(data);
     } catch (err) {
       console.error('Fetch settlement range error:', err);
       setSettlementRangeError('Could not reach the server. Please try again.');
@@ -359,29 +245,25 @@ function Admin() {
 
   const counterName = (id) => counters.find((c) => Number(c.id) === Number(id))?.counterName;
 
-  // Counter cash across every counter in the history range.
-  // Each counter + day is counted once, even if it has more than one settlement row.
+  // Totals across the history range, counting each login session once
   const settlementSummary = (() => {
     const seen = new Set();
     const counterIds = new Set();
     let cash = 0;
     let petty = 0;
-    let isLoading = false;
     let hasError = false;
     settlementRangeResults.forEach((s) => {
-      const k = cashKey(s.counterId, s.createdDate);
-      if (seen.has(k)) return;
-      seen.add(k);
+      if (seen.has(s.loginLogoutId)) return;
+      seen.add(s.loginLogoutId);
       counterIds.add(s.counterId);
-      const a = amountsFor(s);
-      if (a.state === 'loading') isLoading = true;
-      else if (a.state === 'error') hasError = true;
-      else {
-        cash += a.cash;
-        petty += a.petty;
+      if (!s.loginTime) {
+        hasError = true;
+        return;
       }
+      cash += Number(s.cashAmount);
+      petty += Number(s.pettyAmount);
     });
-    return { cash, petty, total: cash + petty, counters: counterIds.size, isLoading, hasError };
+    return { cash, petty, total: cash + petty, counters: counterIds.size, isLoading: false, hasError };
   })();
 
   const pettyCashTotal = pettyCashRangeResults.reduce((sum, p) => sum + Number(p.pettyCash || 0), 0);
@@ -421,6 +303,7 @@ function Admin() {
                 <div className="adm-request__who">
                   <span className="adm-request__name">{s.counterName}</span>
                   <span className="adm-muted">Counter #{s.counterId} · requested {fmtDateTime(s.createdDate)}{s.userId != null && ` by ${s.userName ?? 'User'} (ID ${s.userId})`}</span>
+                  <span className="adm-muted">{sessionText(s)}</span>
                 </div>
                 <div className="adm-request__cash">
                   <span className="adm-fieldlabel">Cash collected</span>
@@ -462,7 +345,7 @@ function Admin() {
         <header className="adm-panel__head">
           <div>
             <h2 id="history-title" className="adm-title">Settlement history</h2>
-            <p className="adm-sub">Cash, petty cash and their total are shown for each counter on the day of its request.</p>
+            <p className="adm-sub">Cash, petty cash and their total are shown for each login session.</p>
           </div>
         </header>
 
@@ -519,6 +402,7 @@ function Admin() {
                 <span role="cell" className="adm-right" data-label="Total">{renderTotal(s)}</span>
                 <span role="cell" className="adm-right" data-label="Status"><SettlementPill accepted={s.accepted} /></span>
                 {s.userId != null && <span role="cell" className="adm-comment adm-muted">By: {s.userName ?? 'User'} (ID {s.userId})</span>}
+                <span role="cell" className="adm-comment adm-muted">{sessionText(s)}</span>
                 {s.comment && <span role="cell" className="adm-comment adm-muted">Comment: {s.comment}</span>}
               </div>
             ))}
