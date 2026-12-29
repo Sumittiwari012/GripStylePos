@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import './report.css';
+import PettyCashConfirm from './PettyCashConfirm';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
@@ -38,11 +39,6 @@ function Report() {
 
   const [checkingStatus, setCheckingStatus] = useState(true);
 
-  // ── Petty cash for the current session (read-only) ──
-  const [pettyCashInfo, setPettyCashInfo] = useState(null);
-  const [pettyCashLoading, setPettyCashLoading] = useState(true);
-  const [pettyCashError, setPettyCashError] = useState('');
-
   // ── Settlement status check ──
   useEffect(() => {
     const checkSettlementStatus = async () => {
@@ -75,37 +71,6 @@ function Report() {
     };
 
     checkSettlementStatus();
-  }, []);
-
-  // ── Fetch this session's petty cash on load (read-only display) ──
-  useEffect(() => {
-    const fetchPettyCash = async () => {
-      const counterId = localStorage.getItem('counterId');
-      if (!counterId) {
-        setPettyCashLoading(false);
-        return;
-      }
-      setPettyCashLoading(true);
-      setPettyCashError('');
-      try {
-        const response = await fetch(`${API_BASE_URL}/api/PettyCash/LatestPettyCashByCounterId?CounterId=${counterId}`);
-        const data = await response.json();
-
-        if (!response.ok) {
-          setPettyCashError(data.message || 'Could not load petty cash.');
-          return;
-        }
-
-        setPettyCashInfo(data);
-      } catch (err) {
-        console.error('Petty cash check error:', err);
-        setPettyCashError('Could not reach the server.');
-      } finally {
-        setPettyCashLoading(false);
-      }
-    };
-
-    fetchPettyCash();
   }, []);
 
   const handleSettlement = async () => {
@@ -232,9 +197,6 @@ function Report() {
           <h2>Payments report</h2>
           <p>Collections by payment method for this counter.</p>
         </div>
-        {!pettyCashLoading && !pettyCashError && pettyCashInfo?.pettyCash != null && (
-          <span className="rp-petty">Petty cash <strong>{money(pettyCashInfo.pettyCash)}</strong></span>
-        )}
         <button
           type="button"
           className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
@@ -246,7 +208,8 @@ function Report() {
       </header>
 
       {settleMessage && <p role="status">{settleMessage}</p>}
-      {pettyCashError && <p className="rp-error">{pettyCashError}</p>}
+
+      <PettyCashConfirm />
 
       <div className="rp-panel rp-filter">
         <label>From <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
