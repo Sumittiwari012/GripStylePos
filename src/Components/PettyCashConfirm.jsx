@@ -63,6 +63,9 @@ export default function PettyCashConfirm() {
               Difference reported: {money(Math.abs(info.difference))}
             </span>
           )}
+          {info.reported != null && (
+            <span className="rp-error">You reported {money(info.reported)}. Waiting for Admin.</span>
+          )}
           {!info.hasPending ? (
             <span style={{ color: '#10b981' }}>✓ Confirmed</span>
           ) : (

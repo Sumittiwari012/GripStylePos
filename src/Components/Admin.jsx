@@ -470,7 +470,9 @@ function Admin() {
                       </span>
                       <span role="cell" className="adm-muted" data-label="Date">{fmtDate(p.date)}</span>
                       <span role="cell" className="adm-right adm-num" data-label="Amount">{money(p.pettyCash)}</span>
-                      <span role="cell" className="adm-right" data-label="Status"><StatusPill accepted={p.accepted} /></span>
+                      <span role="cell" className="adm-right" data-label="Status">{p.reported != null
+                          ? <span className="adm-pill adm-pill--bad">Cashier reports {money(p.reported)}</span>
+                          : <StatusPill accepted={p.accepted} />}</span>
                     </div>
                   ))}
                 </div>
