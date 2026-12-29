@@ -29,90 +29,6 @@ function Report() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const [settling, setSettling] = useState(false);
-  const [settleMessage, setSettleMessage] = useState('');
-
-  // "none"      → no settlement ever requested this session, button is red and clickable
-  // "pending"   → a settlement request is in flight, button gray & locked
-  // "completed" → already settled, button green & locked
-  const [settlementStatus, setSettlementStatus] = useState('none');
-
-  const [checkingStatus, setCheckingStatus] = useState(true);
-
-  // ── Settlement status check ──
-  useEffect(() => {
-    const checkSettlementStatus = async () => {
-      const counterId = localStorage.getItem('counterId');
-      if (!counterId) {
-        setCheckingStatus(false);
-        return;
-      }
-      try {
-        const response = await fetch(`${API_BASE_URL}/api/SettlementRequest/status/${counterId}`);
-
-        if (!response.ok) {
-          setSettlementStatus('none');
-          return;
-        }
-
-        const data = await response.json();
-
-        // API returns { status: "none" | "pending" | "completed" }
-        if (data.status === 'pending' || data.status === 'completed') {
-          setSettlementStatus(data.status);
-        } else {
-          setSettlementStatus('none');
-        }
-      } catch (err) {
-        console.error('Settlement status check error:', err);
-      } finally {
-        setCheckingStatus(false);
-      }
-    };
-
-    checkSettlementStatus();
-  }, []);
-
-  const handleSettlement = async () => {
-    if (settlementStatus !== 'none') return;
-
-    const confirmed = window.confirm('Are you sure you want to initiate settlement?');
-    if (!confirmed) return;
-
-    const counterId = localStorage.getItem('counterId');
-    if (!counterId) {
-      setSettleMessage('No counter ID found. Please log in again.');
-      return;
-    }
-
-    setSettling(true);
-    setSettleMessage('');
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/SettlementRequest/initiate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ counterId: Number(counterId) })
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        setSettleMessage(data.message || 'Could not initiate settlement.');
-        if (response.status === 400) {
-          setSettlementStatus('pending');
-        }
-        return;
-      }
-
-      setSettleMessage('Settlement request initiated.');
-      setSettlementStatus('pending');
-    } catch (err) {
-      console.error('Settlement error:', err);
-      setSettleMessage('Could not reach the server. Please try again.');
-    } finally {
-      setSettling(false);
-    }
-  };
-
   const fetchReport = async (rangeStart = startDate, rangeEnd = endDate) => {
     if (!rangeStart || !rangeEnd) {
       setError('Please select both a start and end date.');
@@ -162,16 +78,6 @@ function Report() {
     value: Number(reportData?.[meta.key]?.totalAmount ?? 0)
   }));
 
-  const settlementButtonLabel = checkingStatus
-    ? 'Checking...'
-    : settling
-    ? 'Processing...'
-    : settlementStatus === 'pending'
-    ? 'Pending'
-    : settlementStatus === 'completed'
-    ? 'Settled'
-    : 'Settlement';
-
   // Share of the total across all four methods
   const breakdownTotal = breakdown.reduce((sum, b) => sum + b.value, 0);
   const percent = (value) => `${breakdownTotal > 0 ? ((Number(value) / breakdownTotal) * 100).toFixed(1) : '0.0'}%`;
@@ -197,17 +103,8 @@ function Report() {
           <h2>Payments report</h2>
           <p>Collections by payment method for this counter.</p>
         </div>
-        <button
-          type="button"
-          className={`rp-settle rp-settle--${checkingStatus ? 'pending' : settlementStatus}`}
-          onClick={handleSettlement}
-          disabled={settling || checkingStatus || settlementStatus !== 'none'}
-        >
-          {settlementButtonLabel}
-        </button>
       </header>
 
-      {settleMessage && <p role="status">{settleMessage}</p>}
 
       <PettyCashConfirm />
 

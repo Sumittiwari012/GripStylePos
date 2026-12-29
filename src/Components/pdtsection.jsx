@@ -241,7 +241,6 @@ function Pdtsection() {
   // ── Logout state ────────────────────────────────────────
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
-  const [settlementPending, setSettlementPending] = useState(false);
 
   const clearSession = () => {
     setIsLoggedIn(false);
@@ -249,7 +248,6 @@ function Pdtsection() {
     setCounterId('');
     setUserId('');
     setLogoutError('');
-    setSettlementPending(false);
     localStorage.removeItem('isLoggedIn');
     localStorage.removeItem('isAdmin');
     localStorage.removeItem('counterId');
@@ -258,13 +256,14 @@ function Pdtsection() {
 
   const handleAuthToggle = async () => {
     setLogoutError('');
-    setSettlementPending(false);
 
     // Admins have no MLoginLogout record on the backend, so just clear locally
     if (isAdmin) {
       clearSession();
       return;
     }
+
+    if (!window.confirm('Log out? A settlement request will be sent to the admin.')) return;
 
     setLoggingOut(true);
     try {
@@ -280,11 +279,7 @@ function Pdtsection() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const msg = data.message || 'Logout failed. Please try again.';
-        if (msg.toLowerCase().includes('settlement')) {
-          setSettlementPending(true);
-        }
-        setLogoutError(msg);
+        setLogoutError(data.message || 'Logout failed. Please try again.');
         return;
       }
 
@@ -303,15 +298,6 @@ function Pdtsection() {
   const [fetchError, setFetchError] = useState('');
   // ── Logout state ────────────────────────────────────────
 
-
-  useEffect(() => {
-    if (!settlementPending) return;
-    const timer = setTimeout(() => {
-      setSettlementPending(false);
-      setLogoutError('');
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [settlementPending]);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -405,12 +391,7 @@ function Pdtsection() {
             </header>
           )}
 
-          {settlementPending && (
-            <p className="pdt-alert">
-              Please apply for settlement on the Report screen before logging out.
-            </p>
-          )}
-          {logoutError && !settlementPending && (
+          {logoutError && (
             <p className="pdt-alert">{logoutError}</p>
           )}
 

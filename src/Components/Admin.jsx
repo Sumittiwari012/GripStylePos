@@ -411,7 +411,7 @@ function Admin() {
         <Notice kind="error">{error}</Notice>
 
         {!loading && settlements.length === 0 && !error && (
-          <Empty>Nothing to review right now. New requests show up here after a counter applies for settlement.</Empty>
+          <Empty>Nothing to review right now. New requests show up here after a cashier logs out.</Empty>
         )}
 
         {settlements.length > 0 && (
@@ -420,7 +420,7 @@ function Admin() {
               <li key={s.id} className="adm-request">
                 <div className="adm-request__who">
                   <span className="adm-request__name">{s.counterName}</span>
-                  <span className="adm-muted">Counter #{s.counterId} · requested {fmtDateTime(s.createdDate)}</span>
+                  <span className="adm-muted">Counter #{s.counterId} · requested {fmtDateTime(s.createdDate)}{s.userId != null && ` by ${s.userName ?? 'User'} (ID ${s.userId})`}</span>
                 </div>
                 <div className="adm-request__cash">
                   <span className="adm-fieldlabel">Cash collected</span>
@@ -518,6 +518,7 @@ function Admin() {
                 <span role="cell" className="adm-right" data-label="Petty cash">{renderPetty(s)}</span>
                 <span role="cell" className="adm-right" data-label="Total">{renderTotal(s)}</span>
                 <span role="cell" className="adm-right" data-label="Status"><SettlementPill accepted={s.accepted} /></span>
+                {s.userId != null && <span role="cell" className="adm-comment adm-muted">By: {s.userName ?? 'User'} (ID {s.userId})</span>}
                 {s.comment && <span role="cell" className="adm-comment adm-muted">Comment: {s.comment}</span>}
               </div>
             ))}
