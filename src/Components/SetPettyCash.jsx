@@ -72,7 +72,7 @@ export default function SetPettyCash({ onSaved }) {
       setEditing(false);
       setAmount('');
       setMessage(data.assignedToActiveSession
-        ? 'Petty cash set. It was added to the open session on this counter.'
+        ? 'Petty cash replaced for the open session. The cashier must accept it again.'
         : 'Petty cash set. It applies from the next login.');
       onSaved?.();
     } catch {

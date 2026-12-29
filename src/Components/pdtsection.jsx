@@ -3,6 +3,7 @@ import './pdtsection.css';
 import DeviceSettings from './DeviceSettings';
 import SettingsTabs from './SettingsTabs';
 import UserInfo from './UserInfo';
+import PettyCashCheck from './PettyCashCheck';
 import BillingSection from './billingSection';
 import PurchaseMasterList from './Purchasemasterlist';
 import ReturnSection from './returnsection';
@@ -217,6 +218,7 @@ function Pdtsection() {
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
     return localStorage.getItem('isLoggedIn') === 'true';
   });
+  const [pettyCashAccepted, setPettyCashAccepted] = useState(false);
   const [isAdmin, setIsAdmin] = useState(() => {
     return localStorage.getItem('isAdmin') === 'true';
   });
@@ -248,6 +250,7 @@ function Pdtsection() {
     setIsAdmin(false);
     setCounterId('');
     setUserId('');
+    setPettyCashAccepted(false);
     setLogoutError('');
     setSettlementPending(false);
     localStorage.removeItem('isLoggedIn');
@@ -362,6 +365,16 @@ function Pdtsection() {
 
   if (!isLoggedIn) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
+  if (!isAdmin && !pettyCashAccepted) {
+    return (
+      <PettyCashCheck
+        counterId={counterId}
+        userId={userId}
+        onAccepted={() => setPettyCashAccepted(true)}
+        onDenied={clearSession}
+      />
+    );
   }
 
   // Icon-only nav item: shows the emoji/icon always, reveals the
