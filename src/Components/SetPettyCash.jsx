@@ -5,7 +5,8 @@ const API = 'https://gripstyleapi.runasp.net/api/PettyCash';
 export default function SetPettyCash({ onSaved }) {
   const [counters, setCounters] = useState([]);
   const [counterId, setCounterId] = useState('');
-  const [current, setCurrent] = useState(null); // amount already set, 0 if none
+  const [current, setCurrent] = useState(null); // amount already set
+  const [isSet, setIsSet] = useState(false); // true even when the amount set is 0
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState('');
   const [saving, setSaving] = useState(false);
@@ -28,10 +29,15 @@ export default function SetPettyCash({ onSaved }) {
     let ignore = false;
     fetch(`${API}/current/${counterId}`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => { if (!ignore) setCurrent(Number(data.amount || 0)); })
+      .then((data) => {
+        if (ignore) return;
+        setCurrent(Number(data.amount || 0));
+        setIsSet(data.isSet ?? Number(data.amount) > 0);
+      })
       .catch(() => {
         if (ignore) return;
         setCurrent(0); // still show the amount box
+        setIsSet(false);
         setMessage('Could not load the current amount. You can still set a new one.');
       });
     return () => { ignore = true; };
@@ -39,7 +45,7 @@ export default function SetPettyCash({ onSaved }) {
 
   const save = async () => {
     const value = parseFloat(amount);
-    if (!(value > 0)) {
+    if (!(value >= 0)) {
       setMessage('Please enter a valid amount.');
       return;
     }
@@ -62,6 +68,7 @@ export default function SetPettyCash({ onSaved }) {
         return;
       }
       setCurrent(value);
+      setIsSet(true);
       setEditing(false);
       setAmount('');
       setMessage(data.assignedToActiveSession
@@ -75,7 +82,7 @@ export default function SetPettyCash({ onSaved }) {
     }
   };
 
-  const locked = current > 0 && !editing;
+  const locked = isSet && !editing;
 
   return (
     <>

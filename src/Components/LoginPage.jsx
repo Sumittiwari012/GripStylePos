@@ -19,7 +19,7 @@ function LoginPage({ onLoginSuccess }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: Number(userId),
-          counterId: counterId === '' ? null : Number(counterId),
+          counterId: counterId === '' ? 0 : Number(counterId), // admin: no counter
           password
         })
       });
