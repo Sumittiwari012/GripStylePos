@@ -1,0 +1,14 @@
+/* Login screen: same glass card, fields and button colour as the POS. Uses the variables from glassTheme.css. */
+.lg { position: fixed; inset: 0; z-index: 9999; display: flex; overflow-y: auto; padding: 16px; font-family: Inter, system-ui, sans-serif; color: var(--tx);
+  background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--acc) 40%, transparent), transparent 42%),
+    radial-gradient(circle at 100% 100%, #8b5cf655, transparent 40%), var(--bg); }
+.lg-card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 360px; box-sizing: border-box; margin: auto; padding: 28px;
+  background: var(--glass), rgb(var(--solid)); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shade), var(--shine); }
+.lg-brand { text-align: center; font: 800 1.6rem 'Plus Jakarta Sans', sans-serif; }
+.lg-sub { margin: -8px 0 8px; text-align: center; color: var(--mut); font-size: .85rem; }
+.lg-card label { display: flex; flex-direction: column; gap: 4px; color: var(--mut); font-size: .78rem; font-weight: 600; }
+.lg-card input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--tx); font: 600 1rem Inter, sans-serif; }
+.lg-card :is(input, button):focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.lg-card button { margin-top: 6px; padding: 13px; border: 0; border-radius: 14px; background: var(--pos-btn, linear-gradient(90deg, var(--acc), var(--acc2))); color: #fff; font: 700 1rem Inter, sans-serif; box-shadow: var(--shine); cursor: pointer; }
+.lg-card button:disabled { opacity: .6; cursor: wait; }
+.lg-error { margin: 0; color: #f43f5e; font-size: .85rem; }
