@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import SetPettyCash from './SetPettyCash';
+import { confirmCashAmount } from './CashAmountDialog';
 
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
@@ -95,6 +96,13 @@ function Admin() {
   }, []);
 
   const handleDecision = async (id, accepted) => {
+    if (!(Number(audited[id]) >= 0)) {
+      setError('Enter a valid amount.');
+      return;
+    }
+    const sure = await confirmCashAmount(audited[id], accepted ? 'Yes, accept' : 'Yes, deny');
+    if (sure === null) return;
+
     setDecidingId(id);
     setError('');
     try {

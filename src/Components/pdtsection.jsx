@@ -12,6 +12,7 @@ import Admin from './Admin';
 import './glassTheme.css';
 import './sectionTheme.css';
 import ColorWheel from './ColorWheel';
+import { askCashAmount } from './CashAmountDialog';
 const API_BASE_URL = 'https://gripstyleapi.runasp.net';
 
 // Simple emoji placeholders for nav icons — swap these for real SVGs
@@ -263,7 +264,7 @@ function Pdtsection() {
       return;
     }
 
-    const entered = window.prompt('Count all the cash in the drawer, including petty cash, and enter the amount to log out.');
+    const entered = await askCashAmount();
     if (entered === null) return;
     const cashCounted = Number(entered);
     if (entered.trim() === '' || !Number.isFinite(cashCounted) || cashCounted < 0) {
