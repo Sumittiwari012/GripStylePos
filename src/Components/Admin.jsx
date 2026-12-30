@@ -44,6 +44,55 @@ function Empty({ children }) {
   return <p className="adm-empty">{children}</p>;
 }
 
+// Cash sales of each shift, invoice by invoice
+function CashTransactions({ shifts, defaultOpen = false }) {
+  const count = shifts.reduce((n, s) => n + (s.cashTransactions?.length || 0), 0);
+  const total = shifts.reduce((n, s) => n + Number(s.cashAmount || 0), 0);
+
+  return (
+    <details className="adm-txn" open={defaultOpen}>
+      <summary>
+        Cash transactions: {count} · {money(total)}
+      </summary>
+      <div className="adm-txn__body">
+        {shifts.map((s) => (
+          <div key={s.id}>
+            {shifts.length > 1 && (
+              <p className="adm-txn__shift">
+                {s.userName ?? 'User'} · {s.loginTime ? fmtDateTime(s.loginTime) : 'Session not found'} · {money(s.cashAmount)}
+              </p>
+            )}
+            {!s.cashTransactions?.length ? (
+              <p className="adm-txn__none">
+                {s.loginTime ? 'No cash sales in this shift.' : 'Unavailable'}
+              </p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Time</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.cashTransactions.map((t, i) => (
+                    <tr key={`${t.invoiceNumber}-${i}`}>
+                      <td>{t.invoiceNumber}</td>
+                      <td>{t.time ? fmtDateTime(t.time) : '—'}</td>
+                      <td>{money(t.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /* ───────────── page ───────────── */
 
 function Admin() {
@@ -308,6 +357,7 @@ function Admin() {
                 <span className="adm-comment adm-muted">
                   Covers {list.length} shift{list.length === 1 ? '' : 's'} since the last audit. Count all the set-aside cash, without petty cash.
                 </span>
+                <CashTransactions shifts={list} defaultOpen />
                 <div className="adm-request__decide">
                   <input className="adm-input" type="number" min="0" step="0.01" placeholder="Amount you counted"
                     aria-label={`Amount counted for ${s.counterName}`} value={audited[s.id] ?? ''}
@@ -406,6 +456,7 @@ function Admin() {
                   </span>
                 )}
                 {s.comment && <span role="cell" className="adm-comment adm-muted">Comment: {s.comment}</span>}
+                <CashTransactions shifts={[s]} />
               </div>
             ))}
           </div>
@@ -668,6 +719,16 @@ const css = `
 .adm-request__decide .adm-input { flex: 1 1 220px; width: auto; }
 .adm .adm-btn--deny { color: var(--bad); }
 .adm-comment { grid-column: 1 / -1; overflow-wrap: anywhere; }
+
+/* cash transactions of a settlement */
+.adm-txn { grid-column: 1 / -1; min-width: 0; }
+.adm-txn summary { cursor: pointer; font-weight: 600; }
+.adm-txn__body { max-height: 260px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+.adm-txn table { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.adm-txn th, .adm-txn td { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+.adm-txn th:last-child, .adm-txn td:last-child { text-align: right; }
+.adm-txn__shift { margin: 8px 0 4px; font-weight: 700; }
+.adm-txn__none { margin: 8px 0; }
 
 /* tables (div grids so they can reflow on phones) */
 .adm-table { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
