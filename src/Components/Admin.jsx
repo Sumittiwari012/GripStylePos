@@ -357,6 +357,14 @@ function Admin() {
                 <span className="adm-comment adm-muted">
                   Covers {list.length} shift{list.length === 1 ? '' : 's'} since the last audit. Count all the set-aside cash, without petty cash.
                 </span>
+                {list.map((r) => (
+                  <span key={r.id} className="adm-comment adm-strong">
+                    {list.length > 1 && `${r.userName ?? 'User'}, ${r.loginTime ? fmtDateTime(r.loginTime) : 'session not found'}: `}
+                    {r.countedAmount == null
+                      ? 'No logout amount entered'
+                      : `Amount entered at logout ${money(r.countedAmount)} · petty cash ${money(r.sessionPetty)} · set aside ${money(r.countedAmount - r.sessionPetty)} · difference ${money(r.countedAmount - r.sessionPetty - r.cashAmount)}`}
+                  </span>
+                ))}
                 <CashTransactions shifts={list} defaultOpen />
                 <div className="adm-request__decide">
                   <input className="adm-input" type="number" min="0" step="0.01" placeholder="Amount you counted"
