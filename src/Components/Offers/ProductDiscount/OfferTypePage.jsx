@@ -319,7 +319,7 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
 // Pick a rack, then tick barcodes on it. Switching racks keeps the ticks, so one group can
 // take barcodes from several racks, and they may belong to different sub-categories.
 
-function RackGroupPicker({ initial, initialRackId, onConfirm, onCancel }) {
+function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group with', onConfirm, onCancel }) {
   const [racks, setRacks] = useState([])
   const [rackId, setRackId] = useState(initialRackId || '')
   const [items, setItems] = useState([])
@@ -454,7 +454,7 @@ function RackGroupPicker({ initial, initialRackId, onConfirm, onCancel }) {
           disabled={selected.size === 0}
           onClick={() => onConfirm(Array.from(selected), rackId)}
         >
-          Create group with {selected.size} barcode{selected.size === 1 ? '' : 's'}
+          {confirmLabel} {selected.size} barcode{selected.size === 1 ? '' : 's'}
         </button>
       </div>
     </div>
@@ -501,7 +501,7 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
           )
         )
       } else {
-        const blank = slots.findIndex((s) => !s.fromRack && !s.categoryId && !s.subCategoryId)
+        const blank = slots.findIndex((s) => !s.saved && !s.fromRack && !s.categoryId && !s.subCategoryId)
         if (blank < 0 && slots.length >= MAX_SLOTS) {
           setScanMsg({ kind: 'warn', text: `You can add at most ${MAX_SLOTS} rows` })
           return
@@ -534,7 +534,7 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
   }
   const add = () => onChange([...slots, emptySlot()])
 
-  const blankAt = slots.findIndex((s) => !s.fromRack && !s.categoryId && !s.subCategoryId)
+  const blankAt = slots.findIndex((s) => !s.saved && !s.fromRack && !s.categoryId && !s.subCategoryId)
   const addRackGroup = (barcodes, rackId) => {
     const row = { ...emptySlot(), isGroup: true, fromRack: true, rackId, barcodes }
     onChange(
@@ -589,6 +589,33 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
         const catName = categories.find((c) => String(c.id) === String(s.categoryId))?.name
         const subName = subs?.find((sc) => String(sc.id) === String(s.subCategoryId))?.name
         const scopeLabel = subName ? `${subName}${catName ? ` (${catName})` : ''}` : 'the chosen sub-category'
+
+        if (s.saved) {
+          return (
+            <div className={`of-slot ${hideQty ? 'of-slot--noqty' : ''}`} key={i}>
+              <div className="of-groupbar of-groupbar--rack">
+                <div className="of-groupbar__text">
+                  <strong>{s.saved.subCategoryName ?? `#${s.saved.subCategoryId}`}</strong>
+                  <span>{s.saved.isGroup ? 'Custom group' : 'Whole sub-category'}</span>
+                </div>
+              </div>
+              {!hideQty && (
+                <input
+                  className="of-input of-input--qty"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={s.qty}
+                  onChange={(e) => update(i, { qty: e.target.value })}
+                  aria-label="Quantity"
+                />
+              )}
+              <button type="button" className="of-icon-btn" onClick={() => remove(i)} aria-label="Remove row">
+                <Trash2 size={16} />
+              </button>
+            </div>
+          )
+        }
 
         if (s.fromRack) {
           return (
@@ -803,6 +830,193 @@ const slotsText = (slots, hideQty) =>
     })
     .join(', ')
 
+// ---------------- edit products of a saved offer ----------------
+// Changes to a custom group are saved immediately.
+
+function GroupEditor({ groupId }) {
+  const [group, setGroup] = useState(null)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null) // { kind, text }
+  const [fromRack, setFromRack] = useState(false)
+
+  const load = useCallback(
+    () =>
+      request(`${GROUP_API}/${groupId}`)
+        .then(setGroup)
+        .catch((e) => setMsg({ kind: 'error', text: e.message })),
+    [groupId]
+  )
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  // Runs one change, then reloads the group so the list matches the server
+  const change = async (action) => {
+    if (busy) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      setMsg({ kind: 'ok', text: await action() })
+      await load()
+    } catch (e) {
+      setMsg({ kind: 'error', text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const add = () => {
+    const barcode = code.trim()
+    if (!barcode) return
+    change(async () => {
+      const res = await request(`${GROUP_API}/${groupId}/scan`, {
+        method: 'POST',
+        body: JSON.stringify({ barcode }),
+      })
+      setCode('')
+      return res.alreadyInGroup ? `${barcode} is already in this offer` : `Added ${barcode}`
+    })
+  }
+
+  const remove = (barcode) =>
+    change(async () => {
+      await request(`${GROUP_API}/${groupId}/barcodes?barcode=${encodeURIComponent(barcode)}`, {
+        method: 'DELETE',
+      })
+      return `Removed ${barcode}`
+    })
+
+  const addFromRack = (barcodes) => {
+    setFromRack(false)
+    change(async () => {
+      await request(`${GROUP_API}/${groupId}/barcodes`, {
+        method: 'POST',
+        body: JSON.stringify({ barcodes }),
+      })
+      return 'Barcodes from the rack are in the offer'
+    })
+  }
+
+  return (
+    <>
+      <div className="of-scan">
+        <input
+          className="of-input"
+          type="text"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+          placeholder="Scan or type a barcode to add"
+          aria-label="Barcode to add"
+          autoComplete="off"
+        />
+        <button type="button" className="of-solid-btn" onClick={add} disabled={busy || !code.trim()}>
+          Add
+        </button>
+      </div>
+
+      {fromRack ? (
+        <RackGroupPicker initial={[]} confirmLabel="Add" onCancel={() => setFromRack(false)} onConfirm={addFromRack} />
+      ) : (
+        <button type="button" className="of-link-btn" onClick={() => setFromRack(true)} disabled={busy}>
+          <Layers size={14} /> Add from a rack
+        </button>
+      )}
+
+      {msg && <p className={`of-msg of-msg--${msg.kind}`}>{msg.text}</p>}
+
+      {!group ? (
+        !msg && <p className="of-hint">Loading…</p>
+      ) : (
+        <div className="of-picker__list">
+          {group.barcodes.map((b) => (
+            <div className="of-member" key={b}>
+              <span className="of-prod__code">{b}</span>
+              <button type="button" className="of-link-btn" onClick={() => remove(b)} disabled={busy}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function OfferProducts({ offer, onChanged }) {
+  const [picking, setPicking] = useState(null) // key of the whole sub-category slot being narrowed
+  const [err, setErr] = useState('')
+
+  // A whole sub-category has no barcode list, so it is first turned into a custom group
+  const narrow = async (side, index, barcodes) => {
+    setErr('')
+    let groupId = null
+    try {
+      // not locked to the sub-category, so other products can be added later
+      const group = await request(GROUP_API, { method: 'POST', body: JSON.stringify({ barcodes }) })
+      groupId = group.id
+
+      const slotsFor = (name) =>
+        offer[name].map((s, i) => ({
+          subCategoryId: s.subCategoryId,
+          tempGroupId: name === side && i === index ? groupId : s.tempGroupId,
+          isGroup: name === side && i === index ? true : s.isGroup,
+          qty: s.qty,
+        }))
+
+      await request(`${API}/${offer.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...offer, buySlots: slotsFor('buySlots'), getSlots: slotsFor('getSlots') }),
+      })
+      setPicking(null)
+      onChanged()
+    } catch (e) {
+      if (groupId) await request(`${GROUP_API}/${groupId}`, { method: 'DELETE' }).catch(() => {})
+      setErr(e.message)
+    }
+  }
+
+  return (
+    <div className="of-offer__products">
+      {err && <p className="of-msg of-msg--error">{err}</p>}
+
+      {['buySlots', 'getSlots'].flatMap((side) =>
+        offer[side].map((s, i) => {
+          const key = `${side}-${i}`
+          return (
+            <div className="of-offer__slot" key={key}>
+              <strong>
+                {side === 'buySlots' ? 'Buy' : 'Get'}: {s.subCategoryName ?? `#${s.subCategoryId}`}
+              </strong>
+
+              {s.isGroup ? (
+                <GroupEditor groupId={s.tempGroupId} />
+              ) : picking === key ? (
+                <CustomGroupPicker
+                  subCategoryId={s.subCategoryId}
+                  scopeLabel={s.subCategoryName ?? 'this sub-category'}
+                  initial={[]}
+                  onCancel={() => setPicking(null)}
+                  onConfirm={(barcodes) => narrow(side, i, barcodes)}
+                />
+              ) : (
+                <>
+                  <p className="of-hint">Every product in this sub-category is included.</p>
+                  <button type="button" className="of-link-btn" onClick={() => setPicking(key)}>
+                    Choose specific barcodes
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        })
+      )}
+    </div>
+  )
+}
+
 // ---------------- the page ----------------
 
 // onBack is supplied by ProductDiscounts, which swaps this page in on the same route
@@ -810,6 +1024,8 @@ export function OfferTypePage({ config, onBack }) {
   const [categories, setCategories] = useState([])
   const [subsByCat, setSubsByCat] = useState({})
   const [offers, setOffers] = useState([])
+  const [editingId, setEditingId] = useState(null) // offer whose products are open
+  const [editOffer, setEditOffer] = useState(null) // offer loaded in the form, null = new offer
 
   const [name, setName] = useState('')
   const [validFrom, setValidFrom] = useState('')
@@ -868,6 +1084,7 @@ export function OfferTypePage({ config, onBack }) {
   )
 
   const resetForm = () => {
+    setEditOffer(null)
     setName('')
     setValidFrom('')
     setValidTill('')
@@ -879,10 +1096,33 @@ export function OfferTypePage({ config, onBack }) {
     setGetMode('free')
   }
 
+  // Loads a saved offer into the form
+  const startEdit = (o) => {
+    const toRows = (list) =>
+      list.length ? list.map((s) => ({ ...emptySlot(), qty: s.qty, saved: s })) : [emptySlot()]
+    const percent = o.discountPercentage > 0 ? o.discountPercentage : null
+    const flat = o.flatAmount > 0 ? o.flatAmount : null
+
+    setEditOffer(o)
+    setEditingId(null)
+    setError('')
+    setSuccess('')
+    setName(o.name)
+    setValidFrom(o.validFrom ? o.validFrom.slice(0, 10) : '')
+    setValidTill(o.validTill ? o.validTill.slice(0, 10) : '')
+    setIsActive(o.isActive)
+    setImmuneToCoupon(o.immuneToCoupon)
+    setBuySlots(toRows(o.buySlots))
+    setGetSlots(toRows(o.getSlots))
+    setGetMode(percent ? 'percent' : flat ? 'flat' : 'free')
+    setAmount(String(o.comboPrice ?? percent ?? flat ?? ''))
+    document.querySelector('.of-page form')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   const validateSlots = (slots, label) => {
     for (const s of slots) {
-      if (!s.fromRack && !s.categoryId) return `Choose a category for every ${label} row`
-      if (!s.fromRack && !s.subCategoryId) return `Choose a sub-category for every ${label} row`
+      if (!s.saved && !s.fromRack && !s.categoryId) return `Choose a category for every ${label} row`
+      if (!s.saved && !s.fromRack && !s.subCategoryId) return `Choose a sub-category for every ${label} row`
       if (s.isGroup && s.barcodes.length === 0) {
         return `Pick at least one barcode for the custom group in ${label}`
       }
@@ -947,7 +1187,10 @@ export function OfferTypePage({ config, onBack }) {
       const out = []
 
       for (const s of list) {
-        if (s.isGroup) {
+        if (s.saved) {
+          const { subCategoryId, tempGroupId, isGroup } = s.saved
+          out.push({ subCategoryId, tempGroupId, isGroup, qty: Number(s.qty) })
+        } else if (s.isGroup) {
           const group = await request(GROUP_API, {
             method: 'POST',
             body: JSON.stringify({
@@ -997,8 +1240,11 @@ export function OfferTypePage({ config, onBack }) {
         flatAmount,
       }
 
-      await request(API, { method: 'POST', body: JSON.stringify(payload) })
-      setSuccess('Offer saved')
+      await request(editOffer ? `${API}/${editOffer.id}` : API, {
+        method: editOffer ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      })
+      setSuccess(editOffer ? 'Changes saved' : 'Offer saved')
       resetForm()
       loadOffers()
     } catch (err) {
@@ -1018,6 +1264,7 @@ export function OfferTypePage({ config, onBack }) {
         method: 'PATCH',
         body: JSON.stringify({ isActive: !o.isActive }),
       })
+      if (editOffer?.id === o.id) setIsActive(!o.isActive)
       loadOffers()
     } catch (err) {
       setError(err.message)
@@ -1029,6 +1276,7 @@ export function OfferTypePage({ config, onBack }) {
     setError('')
     try {
       await request(`${API}/${o.id}`, { method: 'DELETE' })
+      if (editOffer?.id === o.id) resetForm()
       loadOffers()
     } catch (err) {
       setError(err.message)
@@ -1189,8 +1437,13 @@ export function OfferTypePage({ config, onBack }) {
           {success && <p className="of-msg of-msg--ok">{success}</p>}
 
           <button type="submit" className="of-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save offer'}
+            {saving ? 'Saving…' : editOffer ? 'Save changes' : 'Save offer'}
           </button>
+          {editOffer && (
+            <button type="button" className="of-ghost-btn" onClick={resetForm} disabled={saving}>
+              Cancel editing {editOffer.name}
+            </button>
+          )}
         </form>
 
         <section className="of-list">
@@ -1220,14 +1473,20 @@ export function OfferTypePage({ config, onBack }) {
                   )}
                 </div>
                 <div className="of-offer__actions">
+                  <button type="button" className="of-link-btn" onClick={() => startEdit(o)}>
+                    Edit
+                  </button>
                   <button
                     type="button"
-                    className="of-icon-btn"
-                    onClick={() => toggleStatus(o)}
-                    aria-label={o.isActive ? 'Deactivate' : 'Activate'}
-                    title={o.isActive ? 'Deactivate' : 'Activate'}
+                    className="of-link-btn"
+                    disabled={editOffer?.id === o.id}
+                    onClick={() => setEditingId(editingId === o.id ? null : o.id)}
+                    aria-expanded={editingId === o.id}
                   >
-                    <Power size={16} />
+                    {editingId === o.id ? 'Done' : 'Edit products'}
+                  </button>
+                  <button type="button" className="of-link-btn" onClick={() => toggleStatus(o)}>
+                    <Power size={14} /> {o.isActive ? 'Deactivate' : 'Activate'}
                   </button>
                   <button
                     type="button"
@@ -1239,6 +1498,7 @@ export function OfferTypePage({ config, onBack }) {
                     <Trash2 size={16} />
                   </button>
                 </div>
+                {editingId === o.id && <OfferProducts offer={o} onChanged={loadOffers} />}
               </article>
             )
           })}
@@ -1400,10 +1660,15 @@ export function OfferTypePage({ config, onBack }) {
           background: #fff; border-radius: 14px; padding: 12px 12px 12px 14px; margin-bottom: 10px;
           box-shadow: 0 4px 14px -10px rgba(28, 26, 36, 0.4);
         }
+        .of-offer { flex-wrap: wrap; }
         .of-offer__main { min-width: 0; }
+        .of-offer__products { flex-basis: 100%; grid-column: 1 / -1; border-top: 1px dashed #E2DFEC; padding-top: 10px; }
+        .of-offer__slot { margin-bottom: 14px; font-size: 13.5px; }
+        .of-offer__slot .of-scan { margin-top: 8px; }
+        .of-member { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; }
         .of-offer__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
         .of-offer__line { margin: 2px 0 0; font-size: 12.5px; color: #5C5772; line-height: 1.4; word-break: break-word; }
-        .of-offer__actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .of-offer__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 
         .of-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
         .of-badge--active { background: #E6F4EA; color: #1E6B35; }
