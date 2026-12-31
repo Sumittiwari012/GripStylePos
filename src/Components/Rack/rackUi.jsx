@@ -13,6 +13,10 @@ import "./rack.css";
 // admin = true shows the "Rack manager" bar with a Log out button.
 export function RackShell({ title, subtitle, actions, back, admin, children }) {
   const nav = useNavigate();
+  // React Router counts the pages opened in this tab; 0 means there is nothing to go back to.
+  const hasHistory = window.history.state?.idx > 0;
+  // Back = the previous screen. If the page was opened directly, go to its parent page.
+  const goBack = () => (hasHistory ? nav(-1) : nav(back.to));
   const logout = () => {
     rackSession.clear();
     nav(`${RACK_BASE}/login`);
@@ -31,10 +35,10 @@ export function RackShell({ title, subtitle, actions, back, admin, children }) {
         )}
       </header>
       <main className="au-main">
-        {back && (
-          <Link className="au-back" to={back.to}>
-            ← {back.label}
-          </Link>
+        {(back || hasHistory) && (
+          <button type="button" className="au-btn rk-back" onClick={goBack}>
+            ← Back
+          </button>
         )}
         <div className="au-head">
           <div>

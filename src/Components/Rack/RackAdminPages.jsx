@@ -435,7 +435,7 @@ export function RackDetail() {
     setBusy(true); setActErr(null);
     try {
       await RackApi.deleteRack(id);
-      nav(HOME);
+      nav(HOME, { replace: true });
     } catch (e) { setActErr(e); setBusy(false); }
   };
 

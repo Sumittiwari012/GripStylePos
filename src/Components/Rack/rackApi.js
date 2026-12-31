@@ -7,7 +7,7 @@
 import { API_BASE, ApiError } from "../Audit/api";
 
 export const RACK_BASE = "/rack"; // where you mount the rack pages in your router
-export const RACK_ADMIN_USER_IDS = [1, 2]; // keep in step with ALLOWED_USER_IDS in RackController.cs
+export const RACK_ADMIN_USER_IDS = [2, 3, 5, 6, 7]; // keep in step with ALLOWED_USER_IDS in RackController.cs
 
 const SESSION_KEY = "rackSession";
 
@@ -99,6 +99,7 @@ const clean = (v) => (typeof v === "string" && v.trim() === "" ? null : v);
 
 export const RackApi = {
   // login
+  loginUsers: () => rackApi("/LoginUsers"), // [{ id, name }]
   sendOtp: (userId) => rackApi("/SendOtp", { method: "POST", body: { userId: Number(userId) } }),
   verifyOtp: (userId, otp) => rackApi("/VerifyOtp", { method: "POST", body: { userId: Number(userId), otpVal: Number(otp) } }),
 

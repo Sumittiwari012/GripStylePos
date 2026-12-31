@@ -5,7 +5,7 @@ import { RACK_ADMIN_USER_IDS, RACK_BASE, RackApi, rackSession } from "./rackApi"
 import "../Audit/audit.css";
 import "./rack.css";
 
-// Rack manager login. The code goes by WhatsApp to the mobile number saved for user 1.
+// Rack manager login. The code goes by WhatsApp to the mobile number saved for the chosen user.
 export default function RackLogin() {
   const nav = useNavigate();
   const [step, setStep] = useState("send"); // send -> otp
@@ -14,6 +14,14 @@ export default function RackLogin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [wait, setWait] = useState(0);
+  const [names, setNames] = useState({}); // userId -> name
+
+  // If names cannot be loaded, the list still works with the ids.
+  useEffect(() => {
+    RackApi.loginUsers()
+      .then((users) => setNames(Object.fromEntries(users.map((u) => [u.id, u.name]))))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -71,7 +79,7 @@ export default function RackLogin() {
           <form className="au-form" onSubmit={sendOtp}>
             <Field label="User">
               <select className="au-input" value={userId} onChange={(e) => setUserId(Number(e.target.value))}>
-                {RACK_ADMIN_USER_IDS.map((id) => <option key={id} value={id}>User {id}</option>)}
+                {RACK_ADMIN_USER_IDS.map((id) => <option key={id} value={id}>{names[id] ? `${names[id]} (User ${id})` : `User ${id}`}</option>)}
               </select>
             </Field>
             <button className="au-btn au-btn-primary" disabled={busy}>

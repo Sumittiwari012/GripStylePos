@@ -17,6 +17,7 @@
 .rk-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-bottom: 1rem; }
 .rk-tabs button { min-height: 52px; font: inherit; font-weight: 600; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
 .rk-tabs button.on { background: #16233b; border-color: #16233b; color: #fff; }
+.rk-back { min-height: 44px; margin-bottom: .75rem; font-size: 1.05rem; }
 .rk-big { min-height: 48px; justify-content: center; font-size: 1.05rem; }
 .rk-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
 .rk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; margin: .75rem 0; }
