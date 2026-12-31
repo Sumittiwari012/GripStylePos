@@ -1,0 +1,258 @@
+// Barcode labels for the products on a rack, drawn with a template from the design studio.
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { API_BASE } from "../Audit/api";
+import TemplateLibrary, { VoucherCanvas, getSavedTemplates, blankDesign } from "../Offers/TemplateLibrary";
+import { GlobalStyles } from "../Offers/TemplateLibrary/components/GlobalStyles";
+import { RackApi } from "./rackApi";
+
+const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
+const rupees = (n) => `₹${Number(n.toFixed(2))}`;
+
+async function getJson(path) {
+  const res = await fetch(`${API_BASE}/api/MOffer${path}`);
+  if (!res.ok) throw new Error(`Could not load offers (${res.status}).`);
+  return res.json();
+}
+
+// Lowest price one piece gets from the running offers, or null.
+// Bundle and Buy X Get Y have no single-piece price, so they are skipped.
+function offerFor(product, mrp, offers) {
+  if (!product) return null;
+  let best = null;
+  for (const o of offers) {
+    const matched = o.buySlots.some(
+      (s) =>
+        (s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId) &&
+        (o.offerTypeId === FIXED || s.qty === 1) // "buy 2 or more" is not a single-piece price
+    );
+    if (!matched) continue;
+    let price = null;
+    if (o.offerTypeId === FIXED) price = Number(o.comboPrice);
+    else if (o.offerTypeId === PERCENT) price = mrp * (1 - o.discountPercentage / 100);
+    else if (o.offerTypeId === FLAT) price = mrp - o.flatAmount;
+    if (price === null) continue;
+    price = Math.round(Math.max(price, 0));
+    if (price < mrp && (!best || price < best.price)) best = { price, name: o.name };
+  }
+  return best;
+}
+
+// Used until a template of your own is chosen: 50 x 25 mm
+function defaultDesign() {
+  const text = (id, value, x, y, fontSize) => ({
+    id, type: "text", text: value, x, y, fontSize, fontWeight: 700,
+    font: "'Inter', sans-serif", color: "#000000", bgColor: "transparent", opacity: 1, visible: true,
+  });
+  const base = blankDesign();
+  return {
+    ...base,
+    name: "Product label 50×25",
+    widthMM: 50,
+    heightMM: 25,
+    qr: { ...base.qr, color: "#000000" },
+    barcode: { ...base.barcode, x: 10, y: 24, width: 180, height: 38 },
+    qrText: { ...base.qrText, x: 10, y: 74, fontSize: 11, color: "#000000" },
+    codeTypes: { qrCode: false, barcode: true, text: true },
+    elements: [
+      text("name", "{{ProductName}}", 10, 16, 11),
+      text("size", "{{Size}}", 165, 74, 11),
+      text("mrp", "MRP {{MRP}}", 10, 93, 13),
+      text("offer", "Offer {{OfferPrice}}", 100, 93, 15),
+    ],
+  };
+}
+
+// Puts one product into the template. A text box with an empty field is hidden completely.
+function fill(design, values) {
+  return {
+    ...design,
+    qr: { ...design.qr, value: values.Barcode },
+    elements: (design.elements || []).map((el) => {
+      if (el.type !== "text") return el;
+      let missing = false;
+      const text = el.text.replace(/\{\{(\w+)\}\}/g, (token, key) => {
+        const name = key === "CouponName" ? "ProductName" : key;
+        if (!(name in values)) return token;
+        if (!values[name]) missing = true;
+        return values[name];
+      });
+      return { ...el, text: name28(text), visible: el.visible && !missing };
+    }),
+  };
+}
+const name28 = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
+
+export default function ProductLabelsButton({ rack }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="au-btn" onClick={() => setOpen(true)}>Barcode labels</button>
+      {open && <LabelDialog rack={rack} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function LabelDialog({ rack, onClose }) {
+  const [data, setData] = useState(null); // { items, offers, products }
+  const [templates, setTemplates] = useState([]);
+  const [templateId, setTemplateId] = useState(localStorage.getItem("labelTemplate") || "");
+  const [designing, setDesigning] = useState(false);
+  const [showMrp, setShowMrp] = useState(true);
+  const [showOffer, setShowOffer] = useState(true);
+  const [perPiece, setPerPiece] = useState(false);
+  const [skipped, setSkipped] = useState(() => new Set());
+  const [printing, setPrinting] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadTemplates = () => getSavedTemplates().then(setTemplates);
+
+  useEffect(() => {
+    loadTemplates();
+    Promise.all([RackApi.scan(rack.id), getJson("?onlyLive=true"), getJson("/product-memberships")])
+      .then(([scan, offers, memberships]) =>
+        setData({ items: scan.items, offers, products: new Map(memberships.map((p) => [p.barcode, p])) })
+      )
+      .catch((e) => setError(e.message));
+  }, [rack.id]);
+
+  const design = templates.find((t) => t.id === templateId) || defaultDesign();
+  const choose = (id) => {
+    setTemplateId(id);
+    localStorage.setItem("labelTemplate", id);
+  };
+
+  const rows = (data?.items || []).map((i) => ({
+    ...i,
+    offer: offerFor(data.products.get(i.barcode), Number(i.mrp), data.offers),
+  }));
+  const chosen = rows.filter((r) => !skipped.has(r.barcode));
+
+  const labelFor = (r) =>
+    fill(design, {
+      Barcode: r.barcode,
+      ProductName: r.productName || "",
+      Size: r.size || "",
+      Colour: r.colour || "",
+      MRP: showMrp ? rupees(Number(r.mrp)) : "",
+      OfferPrice: showOffer && r.offer ? rupees(r.offer.price) : "",
+      OfferName: showOffer && r.offer ? r.offer.name : "",
+      RackCode: rack.rackCode,
+    });
+
+  const labels = chosen.flatMap((r) => Array(perPiece ? Math.max(r.rackQuantity, 0) : 1).fill(r));
+
+  const toggle = (barcode) =>
+    setSkipped((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(barcode)) next.add(barcode);
+      return next;
+    });
+
+  if (designing) {
+    const done = (id) => {
+      loadTemplates();
+      if (id) choose(id);
+      setDesigning(false);
+    };
+    return createPortal(
+      <div style={{ position: "fixed", inset: 0, zIndex: 1000, overflow: "auto", background: "#fff" }}>
+        <TemplateLibrary selectedTemplate={templateId || null} onSelect={done} onBack={() => done()} />
+      </div>,
+      document.body
+    );
+  }
+
+  return createPortal(
+    <>
+      <GlobalStyles />
+      <div className="au" style={{ position: "fixed", inset: 0, zIndex: 900, overflow: "auto" }}>
+        <main className="au-main">
+          <button type="button" className="au-btn rk-back" onClick={onClose}>← Close</button>
+          <h1>Barcode labels · rack {rack.rackCode}</h1>
+
+          <div className="au-moverow">
+            <select className="au-input" value={templateId} onChange={(e) => choose(e.target.value)} aria-label="Label template">
+              <option value="">Default label (50 × 25 mm)</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>{t.name} ({t.widthMM} × {t.heightMM} mm)</option>
+              ))}
+            </select>
+            <button type="button" className="au-btn" onClick={() => setDesigning(true)}>Design templates</button>
+          </div>
+
+          <div className="au-selbar">
+            <label><input type="checkbox" checked={showMrp} onChange={(e) => setShowMrp(e.target.checked)} /> Show MRP</label>
+            <label><input type="checkbox" checked={showOffer} onChange={(e) => setShowOffer(e.target.checked)} /> Show offer price</label>
+            <label><input type="checkbox" checked={perPiece} onChange={(e) => setPerPiece(e.target.checked)} /> One label per piece on the rack</label>
+          </div>
+
+          {error && <div className="au-banner au-banner-warn">{error}</div>}
+          {!data && !error && <p className="au-muted">Loading…</p>}
+          {data && rows.length === 0 && <p className="au-muted">No products on this rack.</p>}
+
+          {chosen[0] && (
+            <div style={{ width: 300, maxWidth: "100%", aspectRatio: `${design.widthMM} / ${design.heightMM}`, border: "1px solid #ccc", background: "#fff" }}>
+              <VoucherCanvas design={labelFor(chosen[0])} idSuffix="-preview" />
+            </div>
+          )}
+
+          {rows.map((r) => (
+            <label key={r.barcode} className="rk-product">
+              <span>
+                <input type="checkbox" checked={!skipped.has(r.barcode)} onChange={() => toggle(r.barcode)} />{" "}
+                <strong>{r.barcode}</strong> {r.productName}
+              </span>
+              <span>
+                MRP {rupees(Number(r.mrp))}
+                {r.offer ? <strong> · Offer {rupees(r.offer.price)} ({r.offer.name})</strong> : " · No offer price"}
+              </span>
+            </label>
+          ))}
+
+          <div className="rk-actions">
+            <button type="button" className="au-btn au-btn-primary rk-big" disabled={!labels.length || printing} onClick={() => setPrinting(true)}>
+              Print {labels.length} label{labels.length === 1 ? "" : "s"}
+            </button>
+          </div>
+        </main>
+      </div>
+      {printing && (
+        <PrintLabels design={design} designs={labels.map(labelFor)} onDone={() => setPrinting(false)} />
+      )}
+    </>,
+    document.body
+  );
+}
+
+function PrintLabels({ design, designs, onDone }) {
+  useEffect(() => {
+    document.body.classList.add("rack-printing");
+    const t = setTimeout(() => {
+      window.print();
+      onDone();
+    }, 500); // let fonts and barcodes draw first
+    return () => {
+      clearTimeout(t);
+      document.body.classList.remove("rack-printing");
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return createPortal(
+    <div className="rack-print-root">
+      <style>{`
+        @page { size: ${design.widthMM}mm ${design.heightMM}mm; margin: 0; }
+        @media print {
+          .product-label { width: 100vw; height: 100vh; overflow: hidden; break-after: page; }
+          .product-label:last-child { break-after: auto; }
+        }
+      `}</style>
+      {designs.map((d, i) => (
+        <div key={i} className="product-label">
+          <VoucherCanvas design={d} idSuffix={`-print${i}`} />
+        </div>
+      ))}
+    </div>,
+    document.body
+  );
+}

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { qty } from "../Audit/api";
 import { Card, ErrorBox, Field, FindBar, Loading, Modal, ScanButton, useLoad, useToast } from "../Audit/ui";
 import { parseRackCode, RACK_BASE, RackApi } from "./rackApi";
+import ProductLabelsButton from "./ProductLabels";
 import { LocateModal, RackPrintSheet, RackQr, RackShell, rackPlace } from "./rackUi";
 
 const HOME = `${RACK_BASE}/manage`;
@@ -170,6 +171,7 @@ function RacksTab({ racks, onAdd }) {
               {r.isActive && <button className="au-btn au-btn-primary" onClick={() => onAdd(r.id)}>Add products</button>}
               <Link className="au-btn" to={`${HOME}/${r.id}`}>Open rack</Link>
               <button className="au-btn au-btn-ghost" onClick={() => setPrinting([r])}>Print label</button>
+              <ProductLabelsButton rack={r} />
             </div>
           ))}
         </div>
@@ -448,6 +450,7 @@ export function RackDetail() {
       )}
 
       <Card title="Rack label"><RackQr rack={rack} /></Card>
+      <Card title="Product barcode labels"><ProductLabelsButton rack={rack} /></Card>
 
       <details className="rk-more">
         <summary>More options</summary>
