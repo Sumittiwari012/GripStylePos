@@ -55,12 +55,25 @@ function defaultDesign() {
     qrText: { ...base.qrText, x: 10, y: 74, fontSize: 11, color: "#000000" },
     codeTypes: { qrCode: false, barcode: true, text: true },
     elements: [
-      text("name", "{{ProductName}}", 10, 16, 11),
+      { ...text("name", "{{ProductName}}", 10, 16, 11), maxChars: 20 }, // leaves room for the rack code
       text("size", "{{Size}}", 165, 74, 11),
       text("mrp", "MRP {{MRP}}", 10, 93, 13),
       text("offer", "Offer {{OfferPrice}}", 100, 93, 15),
     ],
   };
+}
+
+// Puts the rack code in the top right corner, unless the template already places {{RackCode}} itself.
+function withRackCode(design, rackCode) {
+  const elements = design.elements || [];
+  if (elements.some((el) => el.type === "text" && el.text.includes("{{RackCode}}"))) return design;
+  const fontSize = 11;
+  const width = rackCode.length * fontSize * 0.65; // close estimate of the text width
+  const tag = {
+    id: "rackTag", type: "text", text: "{{RackCode}}", x: Math.max(195 - width, 5), y: 16, fontSize, fontWeight: 800,
+    font: "'Inter', sans-serif", color: "#000000", bgColor: "#FFFFFF", opacity: 1, visible: true,
+  };
+  return { ...design, elements: [...elements, tag] }; // last = drawn on top
 }
 
 // Puts one product into the template. A text box with an empty field is hidden completely.
@@ -77,11 +90,11 @@ function fill(design, values) {
         if (!values[name]) missing = true;
         return values[name];
       });
-      return { ...el, text: name28(text), visible: el.visible && !missing };
+      return { ...el, text: shorten(text, el.maxChars), visible: el.visible && !missing };
     }),
   };
 }
-const name28 = (t) => (t.length > 28 ? `${t.slice(0, 27)}…` : t);
+const shorten = (t, max = 28) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
 
 export default function ProductLabelsButton({ rack }) {
   const [open, setOpen] = useState(false);
@@ -129,7 +142,7 @@ function LabelDialog({ rack, onClose }) {
   const chosen = rows.filter((r) => !skipped.has(r.barcode));
 
   const labelFor = (r) =>
-    fill(design, {
+    fill(withRackCode(design, rack.rackCode), {
       Barcode: r.barcode,
       ProductName: r.productName || "",
       Size: r.size || "",
