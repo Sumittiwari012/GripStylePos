@@ -51,16 +51,13 @@ export function RackShell({ title, subtitle, actions, back, admin, children }) {
 
 export const rackPlace = (r) => [r.godown, r.section, r.description].filter(Boolean).join(", ");
 
-// Products on a rack, split by quantity:  In stock (above zero)  |  Out of stock (zero).
+// Products on a rack, all in one list.
 // selectable = tick boxes for moving products (manager only).
 export function StockTable({ items, selectable = false, selected, onToggle, onToggleMany }) {
-  const [section, setSection] = useState("in");
   const [q, setQ] = useState("");
 
-  const inStock = items.filter((i) => i.quantity > 0);
-  const out = items.filter((i) => i.quantity <= 0);
   const t = q.trim().toLowerCase();
-  const list = (section === "in" ? inStock : out).filter(
+  const list = items.filter(
     (i) =>
       !t ||
       i.barcode?.toLowerCase().includes(t) ||
@@ -71,15 +68,6 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
 
   return (
     <>
-      <nav className="au-tabs" role="tablist">
-        <button role="tab" aria-selected={section === "in"} className={section === "in" ? "on" : ""} onClick={() => setSection("in")}>
-          In stock ({inStock.length})
-        </button>
-        <button role="tab" aria-selected={section === "out"} className={section === "out" ? "on" : ""} onClick={() => setSection("out")}>
-          Out of stock ({out.length})
-        </button>
-      </nav>
-
       <div className="au-row" style={{ margin: ".5rem 0" }}>
         <BarcodeInput placeholder="Filter by product or barcode" value={q} onChange={setQ} />
       </div>
@@ -87,9 +75,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
       {items.length === 0 ? (
         <p className="au-muted">No products on this rack yet.</p>
       ) : list.length === 0 ? (
-        <p className="au-muted">
-          {t ? "No product matches the filter." : section === "in" ? "Nothing in stock on this rack." : "Nothing is out of stock on this rack."}
-        </p>
+        <p className="au-muted">No product matches the filter.</p>
       ) : (
         <div className="au-scroll">
           <table className="au-table au-table-tight">
@@ -134,7 +120,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                   <td>{i.colour || "–"}</td>
                   <td className="au-num">{Number(i.mrp).toFixed(2)}</td>
                   <td className="au-num">{qty(i.rackQuantity)}</td>
-                  <td className={`au-num ${i.quantity <= 0 ? "au-neg" : ""}`}>{qty(i.quantity)}</td>
+                  <td className="au-num">{qty(i.quantity)}</td>
                 </tr>
               ))}
             </tbody>
@@ -207,7 +193,7 @@ export function LocateResult({ result, rackHref }) {
         {[p.barcode, p.size && `Size ${p.size}`, p.colour].filter(Boolean).join(" · ")}
       </p>
       <div className="au-stats">
-        <Stat label="In stock" value={qty(quantity)} tone={quantity > 0 ? "ok" : "short"} />
+        <Stat label="Total stock" value={qty(quantity)} />
         <Stat label="MRP" value={Number(p.mrp).toFixed(2)} />
       </div>
       {racks.length > 0 ? (

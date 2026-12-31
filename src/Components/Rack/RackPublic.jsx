@@ -162,7 +162,7 @@ export function RackFind() {
   );
 }
 
-// ═════════════ /rack/:rackCode : one rack, products split into in stock and out of stock ═════════════
+// ═════════════ /rack/:rackCode : one rack and its products ═════════════
 export function RackView() {
   const { rackCode } = useParams();
   // The address holds the rack code. Old QR codes that hold a rack number still work.
@@ -182,7 +182,6 @@ export function RackView() {
   if (error) return <RackShell title="Rack" back={back}><ErrorBox error={error} onRetry={reload} /></RackShell>;
 
   const { rack, items } = data;
-  const inCount = items.filter((i) => i.quantity > 0).length;
 
   return (
     <RackShell
@@ -195,8 +194,6 @@ export function RackView() {
         <div>
           <span className="au-codebox">{rack.rackCode}</span>
           <span className="au-chip">{items.length} products</span>
-          <span className="au-chip">{inCount} in stock</span>
-          <span className="au-chip">{items.length - inCount} out of stock</span>
         </div>
       </div>
       <Card title="Products">

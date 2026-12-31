@@ -217,7 +217,6 @@ export function RackDetail() {
   if (view.error) return <RackShell admin title="Rack" back={ALL_RACKS}><ErrorBox error={view.error} onRetry={view.reload} /></RackShell>;
 
   const { rack, items } = view.data;
-  const inCount = items.filter((i) => i.quantity > 0).length;
   const otherRacks = (racks.data || []).filter((r) => r.id !== id);
 
   return (
@@ -235,8 +234,6 @@ export function RackDetail() {
         <div>
           <span className="au-codebox">{rack.rackCode}</span>
           <span className="au-chip">{items.length} products</span>
-          <span className="au-chip">{inCount} in stock</span>
-          <span className="au-chip">{items.length - inCount} out of stock</span>
         </div>
         <div className="au-muted">Anyone with the QR code can view this rack. No login is needed.</div>
       </div>
