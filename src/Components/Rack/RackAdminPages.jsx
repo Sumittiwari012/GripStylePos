@@ -131,6 +131,7 @@ export function RackDetail() {
   const [busy, setBusy] = useState("");
   const [actErr, setActErr] = useState(null);
   const [barcode, setBarcode] = useState("");
+  const [addQty, setAddQty] = useState("");
   const [picked, setPicked] = useState(() => new Set());
   const [moveTo, setMoveTo] = useState("");
 
@@ -149,30 +150,58 @@ export function RackDetail() {
       return next;
     });
 
-  // Add a product to this rack by barcode (typed, USB scanner, or camera).
+  // Put a product on this rack by barcode (typed, USB scanner, or camera).
+  // Quantity box filled: that many are on this rack. Empty: all unassigned stock is added.
   const addBarcode = async (raw) => {
     const code = String(raw).trim();
     if (!code) return;
     setBusy("add"); setActErr(null);
     try {
       const p = await RackApi.findByBarcode(code);
-      if (p.rack === id) { notify(`${p.productName} is already on this rack.`, "err"); return; }
-      if (p.rack && p.rack !== 0) {
-        const from = racks.data?.find((r) => r.id === p.rack)?.rackCode ?? `#${p.rack}`;
-        if (!window.confirm(`${p.productName} is on rack ${from}. Move it to this rack?`)) return;
+      const here = p.racks.find((r) => r.id === id);
+      const others = p.racks.filter((r) => r.id !== id);
+      const where = others.map((r) => `${r.rackCode} (${r.rackQuantity})`).join(", ");
+
+      if (addQty !== "") {
+        await RackApi.assignProducts(id, [{ barcode: p.barcode, quantity: Number(addQty) }]);
+        notify(`${p.productName}: ${addQty} on this rack`);
+      } else if (p.unassignedQuantity > 0) {
+        await RackApi.assignProducts(id, [{ barcode: p.barcode }]);
+        notify(`${p.productName} added`);
+      } else if (others.length) {
+        if (!window.confirm(`${p.productName} has no unassigned stock. It is on ${where}. Move it all to this rack?`)) return;
+        for (const r of others) await RackApi.moveProduct(r.id, id, p.barcode);
+        notify(`${p.productName} moved here`);
+      } else {
+        notify(here ? `${p.productName} is already on this rack.` : `${p.productName} has no stock to place.`, "err");
+        return;
       }
-      await RackApi.assignProducts(id, [p.id]);
-      notify(`${p.productName} added`);
-      setBarcode("");
+      setBarcode(""); setAddQty("");
       refresh();
     } catch (e) { setActErr(e); } finally { setBusy(""); }
   };
 
+  const pickedBarcodes = () => view.data.items.filter((i) => picked.has(i.productId)).map((i) => i.barcode);
+
   const moveSelected = async () => {
     setBusy("move"); setActErr(null);
+    let moved = 0;
     try {
-      await RackApi.assignProducts(Number(moveTo), [...picked]);
-      notify(`${picked.size} product(s) moved`);
+      // one request per product, so a failure part way leaves the earlier ones moved
+      for (const code of pickedBarcodes()) {
+        await RackApi.moveProduct(id, Number(moveTo), code);
+        moved++;
+      }
+      notify(`${moved} product(s) moved`);
+    } catch (e) { setActErr(e); } finally { setBusy(""); refresh(); }
+  };
+
+  const removeSelected = async () => {
+    if (!window.confirm(`Take ${picked.size} product(s) off this rack?`)) return;
+    setBusy("move"); setActErr(null);
+    try {
+      await RackApi.assignProducts(id, pickedBarcodes().map((barcode) => ({ barcode, quantity: 0 })));
+      notify(`${picked.size} product(s) removed`);
       refresh();
     } catch (e) { setActErr(e); } finally { setBusy(""); }
   };
@@ -237,10 +266,23 @@ export function RackDetail() {
             aria-label="Barcode to add"
             autoComplete="off"
           />
+          <input
+            className="au-input"
+            style={{ flex: "0 0 7rem", minWidth: 0 }}
+            type="number"
+            min="1"
+            step="1"
+            value={addQty}
+            onChange={(e) => setAddQty(e.target.value)}
+            placeholder="Quantity"
+            aria-label="Quantity on this rack"
+          />
           <button className="au-btn au-btn-primary" disabled={!barcode.trim() || busy === "add"}>{busy === "add" ? "Adding…" : "Add"}</button>
           <ScanButton onScan={addBarcode} className="au-btn">Scan</ScanButton>
         </form>
-        <p className="au-muted">If the product is on another rack, you are asked before it moves here.</p>
+        <p className="au-muted">
+          Leave quantity empty to add all unassigned stock, or enter how many should be on this rack. If all of it is on other racks, you are asked before it moves here.
+        </p>
       </Card>
 
       <Card title="Products" right={<button className="au-btn au-btn-ghost au-btn-sm" onClick={refresh}>Refresh</button>}>
@@ -253,6 +295,9 @@ export function RackDetail() {
             Move selected ({picked.size})
           </button>
           <button className="au-btn au-btn-sm" disabled={!moveTo || items.length === 0 || busy === "move"} onClick={moveEverything}>Move all</button>
+          <button className="au-btn au-btn-danger au-btn-sm" disabled={picked.size === 0 || busy === "move"} onClick={removeSelected}>
+            Remove selected ({picked.size})
+          </button>
         </div>
         <StockTable items={items} selectable selected={picked} onToggle={toggle} onToggleMany={toggleMany} />
       </Card>

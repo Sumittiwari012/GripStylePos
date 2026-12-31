@@ -109,7 +109,8 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                 <th>Size</th>
                 <th>Colour</th>
                 <th className="au-num">MRP</th>
-                <th className="au-num">Quantity</th>
+                <th className="au-num">On rack</th>
+                <th className="au-num">Total stock</th>
               </tr>
             </thead>
             <tbody>
@@ -132,6 +133,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                   <td>{i.size || "–"}</td>
                   <td>{i.colour || "–"}</td>
                   <td className="au-num">{Number(i.mrp).toFixed(2)}</td>
+                  <td className="au-num">{qty(i.rackQuantity)}</td>
                   <td className={`au-num ${i.quantity <= 0 ? "au-neg" : ""}`}>{qty(i.quantity)}</td>
                 </tr>
               ))}
@@ -198,7 +200,7 @@ export function LocateModal({ result, rackHref, onClose }) {
 
 // The same result without the dialog, for pages that show it inline.
 export function LocateResult({ result, rackHref }) {
-  const { product: p, quantity, rack } = result;
+  const { product: p, quantity, racks } = result;
   return (
     <>
       <p className="au-muted">
@@ -208,14 +210,17 @@ export function LocateResult({ result, rackHref }) {
         <Stat label="In stock" value={qty(quantity)} tone={quantity > 0 ? "ok" : "short"} />
         <Stat label="MRP" value={Number(p.mrp).toFixed(2)} />
       </div>
-      {rack ? (
-        <div className="au-banner">
-          <div>
-            <span className="au-codebox">{rack.rackCode}</span> <strong>{rack.rackName}</strong>
-            <small className="au-muted au-block">{[rack.godown, rack.section].filter(Boolean).join(", ") || "No location details"}</small>
+      {racks.length > 0 ? (
+        racks.map((rack) => (
+          <div key={rack.id} className="au-banner">
+            <div>
+              <span className="au-codebox">{rack.rackCode}</span> <strong>{rack.rackName}</strong>
+              <span className="au-chip">{qty(rack.rackQuantity)} on this rack</span>
+              <small className="au-muted au-block">{[rack.godown, rack.section].filter(Boolean).join(", ") || "No location details"}</small>
+            </div>
+            <Link className="au-btn au-btn-primary" to={rackHref(rack)}>Open rack</Link>
           </div>
-          <Link className="au-btn au-btn-primary" to={rackHref(rack)}>Open rack</Link>
-        </div>
+        ))
       ) : (
         <div className="au-banner au-banner-warn">This product has not been placed on a rack yet.</div>
       )}

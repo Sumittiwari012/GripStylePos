@@ -122,7 +122,11 @@ export const RackApi = {
     });
   },
   deleteRack: (rackId) => rackApi(`/DeleteRack?rackId=${rackId}`, { method: "DELETE", auth: true }),
-  assignProducts: (rackId, productIds) => rackApi("/AssignProducts", { method: "POST", auth: true, body: { rackId, productIds } }),
+  // items: [{ barcode, quantity }]. No quantity = all unassigned stock, 0 = take off the rack.
+  assignProducts: (rackId, items) => rackApi("/AssignProducts", { method: "POST", auth: true, body: { rackId, items } }),
+  // No quantity = move everything of this barcode.
+  moveProduct: (fromRackId, toRackId, barcode, quantity) =>
+    rackApi("/MoveProduct", { method: "POST", auth: true, body: { fromRackId, toRackId, barcode, quantity } }),
   moveAll: (fromRackId, toRackId) => rackApi("/MoveAllProducts", { method: "POST", auth: true, body: { fromRackId, toRackId } }),
   findByBarcode: (barcode) => rackApi(`/FindByBarcode?barcode=${enc(barcode)}`, { auth: true }),
 
