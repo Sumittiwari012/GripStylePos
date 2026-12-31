@@ -131,7 +131,7 @@ export function RackFind() {
   };
 
   return (
-    <RackShell title="Check a rack" subtitle="See what is on a rack and how many are left.">
+    <RackShell title="Check a rack" subtitle="See what is on a rack and how many are on it.">
       {toast}
 
       <Card title="Scan">

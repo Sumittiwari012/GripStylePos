@@ -96,7 +96,6 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                 <th>Colour</th>
                 <th className="au-num">MRP</th>
                 <th className="au-num">On rack</th>
-                <th className="au-num">Total stock</th>
               </tr>
             </thead>
             <tbody>
@@ -120,7 +119,6 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                   <td>{i.colour || "–"}</td>
                   <td className="au-num">{Number(i.mrp).toFixed(2)}</td>
                   <td className="au-num">{qty(i.rackQuantity)}</td>
-                  <td className="au-num">{qty(i.quantity)}</td>
                 </tr>
               ))}
             </tbody>
@@ -165,7 +163,7 @@ export function RackQr({ rack }) {
       </div>
       <div className="au-qr-side">
         <p className="au-muted" style={{ margin: 0 }}>
-          Print this and stick it on the rack. Anyone who scans it sees what is on the rack and how many are left.
+          Print this and stick it on the rack. Anyone who scans it sees what is on the rack and how many are on it.
         </p>
         <small className="au-muted" style={{ wordBreak: "break-all" }}>{url}</small>
         <button className="au-btn" onClick={download}>Download QR code</button>
@@ -186,14 +184,13 @@ export function LocateModal({ result, rackHref, onClose }) {
 
 // The same result without the dialog, for pages that show it inline.
 export function LocateResult({ result, rackHref }) {
-  const { product: p, quantity, racks } = result;
+  const { product: p, racks } = result;
   return (
     <>
       <p className="au-muted">
         {[p.barcode, p.size && `Size ${p.size}`, p.colour].filter(Boolean).join(" · ")}
       </p>
       <div className="au-stats">
-        <Stat label="Total stock" value={qty(quantity)} />
         <Stat label="MRP" value={Number(p.mrp).toFixed(2)} />
       </div>
       {racks.length > 0 ? (
