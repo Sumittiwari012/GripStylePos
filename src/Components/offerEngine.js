@@ -2,13 +2,22 @@
 // Pure helpers. Nothing here may ever block billing: the safe* wrappers
 // fall back to plain cart lines if anything goes wrong.
 
-const FLAT = 1, PERCENT = 2, BXGY = 3, BUNDLE = 4;
+const FLAT = 1, PERCENT = 2, BXGY = 3, BUNDLE = 4, FIXED = 5;
 
 // How the discount is spread across units: 'highest' | 'equal' | 'proportional'
 const SPLIT_MODE = { [FLAT]: 'highest', [PERCENT]: 'highest', [BUNDLE]: 'equal' };
 
 const unitPrice = (item) => Number(item.originalPrice ?? item.price) || 0;
 const sum = (units) => units.reduce((t, u) => t + u.price, 0);
+
+// Only offers that are switched on and inside their dates count.
+// The API sends dates in IST without a time zone, so it is added here.
+const istTime = (date) => new Date(`${date}+05:30`).getTime();
+const isLive = (o, now = Date.now()) =>
+  o.isActive !== false &&
+  (!o.validFrom || istTime(o.validFrom) <= now) &&
+  (!o.validTill || istTime(o.validTill) >= now);
+const liveOnly = (offers) => (offers ?? []).filter((o) => isLive(o));
 
 // Which pool a slot draws from:
 //   normal slot -> its sub-category id
@@ -22,7 +31,7 @@ const slotKey = (s) => (s.isGroup ? `g:${s.tempGroupId}` : s.subCategoryId);
 const buildPool = (cart) => {
   const pool = {};
   cart.forEach((item) => {
-    const sc = item.subCategoryId;
+    const sc = item.subCategoryId ?? item.SubCategoryId;
     const groupIds = item.groupIds ?? [];
     for (let i = 0; i < item.quantity; i++) {
       const unit = { item, price: unitPrice(item), used: false };
@@ -102,7 +111,24 @@ const computeDiscount = (offer, buyUnits, getUnits) => {
   }
 };
 
+// Fixed price: EVERY eligible piece costing more than the target drops to it.
+// A piece from any one row is enough, and a price is never raised.
+const tryFixed = (offer, pool) => {
+  const target = Number(offer.comboPrice);
+  if (!(target > 0)) return null;
+
+  const eligible = new Set((offer.buySlots ?? []).flatMap((s) => free(pool, slotKey(s))));
+  const buyUnits = [...eligible].filter((u) => u.price > target);
+  if (!buyUnits.length) return null;
+
+  const disc = new Map(buyUnits.map((u) => [u, u.price - target]));
+  const discount = [...disc.values()].reduce((t, d) => t + d, 0);
+  return { offer, buyUnits, getUnits: [], disc, discount };
+};
+
 const tryOffer = (offer, pool) => {
+  if (offer.offerTypeId === FIXED) return tryFixed(offer, pool);
+
   const buy = takeSlots(offer.buySlots, pool, 'desc');
   if (buy.missing.length) return null;
 
@@ -138,6 +164,7 @@ const fmtMissing = (missing) =>
 const buildReminders = (offers, pool) => {
   const reminders = [];
   offers.forEach((o) => {
+    if (o.offerTypeId === FIXED) return; // applies to single pieces, nothing to add
     const slots = [...(o.buySlots ?? []), ...(o.getSlots ?? [])];
     if (!slots.some((s) => free(pool, slotKey(s)).length > 0)) return;
 
@@ -170,7 +197,8 @@ const buildReminders = (offers, pool) => {
 };
 
 // ── main evaluation ──
-export const evaluateOffers = (cart, offers) => {
+export const evaluateOffers = (cart, allOffers) => {
+  const offers = liveOnly(allOffers);
   const pool = buildPool(cart);
   const applications = [];
 
@@ -293,7 +321,7 @@ export const offersForProduct = (product, offers) => {
   const sc = product.subCategoryId ?? product.SubCategoryId;
   const groupIds = product.groupIds ?? [];
   if (sc == null && groupIds.length === 0) return [];
-  return offers.filter((o) =>
+  return liveOnly(offers).filter((o) =>
     [...(o.buySlots ?? []), ...(o.getSlots ?? [])].some((s) =>
       s.isGroup ? groupIds.includes(s.tempGroupId) : sc != null && s.subCategoryId === sc
     )
