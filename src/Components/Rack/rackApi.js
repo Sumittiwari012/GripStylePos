@@ -122,7 +122,7 @@ export const RackApi = {
     });
   },
   deleteRack: (rackId) => rackApi(`/DeleteRack?rackId=${rackId}`, { method: "DELETE", auth: true }),
-  // items: [{ barcode, quantity }]. No quantity = all unassigned stock, 0 = take off the rack.
+  // items: [{ barcode, quantity, remove }]. No quantity = all unassigned stock, remove: true = take off the rack.
   assignProducts: (rackId, items) => rackApi("/AssignProducts", { method: "POST", auth: true, body: { rackId, items } }),
   // No quantity = move everything of this barcode.
   moveProduct: (fromRackId, toRackId, barcode, quantity) =>

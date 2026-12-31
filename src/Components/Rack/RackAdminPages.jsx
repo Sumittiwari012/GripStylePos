@@ -162,18 +162,17 @@ export function RackDetail() {
       const others = p.racks.filter((r) => r.id !== id);
       const where = others.map((r) => `${r.rackCode} (${r.rackQuantity})`).join(", ");
 
-      if (addQty !== "") {
-        await RackApi.assignProducts(id, [{ barcode: p.barcode, quantity: Number(addQty) }]);
-        notify(`${p.productName}: ${addQty} on this rack`);
-      } else if (p.unassignedQuantity > 0) {
-        await RackApi.assignProducts(id, [{ barcode: p.barcode }]);
-        notify(`${p.productName} added`);
+      // With zero or negative stock the server saves that number on the rack.
+      if (addQty !== "" || p.quantity <= 0 || p.unassignedQuantity > 0) {
+        const quantity = addQty !== "" ? Number(addQty) : undefined;
+        const r = await RackApi.assignProducts(id, [{ barcode: p.barcode, quantity }]);
+        notify(`${p.productName}: ${r.items[0].quantity} on this rack`);
       } else if (others.length) {
         if (!window.confirm(`${p.productName} has no unassigned stock. It is on ${where}. Move it all to this rack?`)) return;
         for (const r of others) await RackApi.moveProduct(r.id, id, p.barcode);
         notify(`${p.productName} moved here`);
       } else {
-        notify(here ? `${p.productName} is already on this rack.` : `${p.productName} has no stock to place.`, "err");
+        notify(here ? `${p.productName} is already on this rack.` : `All stock of ${p.productName} is on other racks.`, "err");
         return;
       }
       setBarcode(""); setAddQty("");
@@ -200,7 +199,7 @@ export function RackDetail() {
     if (!window.confirm(`Take ${picked.size} product(s) off this rack?`)) return;
     setBusy("move"); setActErr(null);
     try {
-      await RackApi.assignProducts(id, pickedBarcodes().map((barcode) => ({ barcode, quantity: 0 })));
+      await RackApi.assignProducts(id, pickedBarcodes().map((barcode) => ({ barcode, remove: true })));
       notify(`${picked.size} product(s) removed`);
       refresh();
     } catch (e) { setActErr(e); } finally { setBusy(""); }
