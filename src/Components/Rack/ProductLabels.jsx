@@ -1,6 +1,7 @@
 // Barcode labels for the products on a rack, drawn with a template from the design studio.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { renderToStaticMarkup } from "react-dom/server";
 import { API_BASE } from "../Audit/api";
 import TemplateLibrary, { VoucherCanvas, getSavedTemplates, blankDesign } from "../Offers/TemplateLibrary";
 import { GlobalStyles } from "../Offers/TemplateLibrary/components/GlobalStyles";
@@ -115,7 +116,6 @@ function LabelDialog({ rack, onClose }) {
   const [showOffer, setShowOffer] = useState(true);
   const [perPiece, setPerPiece] = useState(true); // as many labels as the rack count
   const [skipped, setSkipped] = useState(() => new Set());
-  const [printing, setPrinting] = useState(false);
   const [error, setError] = useState("");
 
   const loadTemplates = () => getSavedTemplates().then(setTemplates);
@@ -224,48 +224,44 @@ function LabelDialog({ rack, onClose }) {
           ))}
 
           <div className="rk-actions">
-            <button type="button" className="au-btn au-btn-primary rk-big" disabled={!labels.length || printing} onClick={() => setPrinting(true)}>
+            <button type="button" className="au-btn au-btn-primary rk-big" disabled={!labels.length} onClick={() => printLabels(design, labels.map(labelFor), setError)}>
               Print {labels.length} label{labels.length === 1 ? "" : "s"}
             </button>
           </div>
         </main>
       </div>
-      {printing && (
-        <PrintLabels design={design} designs={labels.map(labelFor)} onDone={() => setPrinting(false)} />
-      )}
     </>,
     document.body
   );
 }
 
-function PrintLabels({ design, designs, onDone }) {
-  useEffect(() => {
-    document.body.classList.add("rack-printing");
-    const t = setTimeout(() => {
-      window.print();
-      onDone();
-    }, 500); // let fonts and barcodes draw first
-    return () => {
-      clearTimeout(t);
-      document.body.classList.remove("rack-printing");
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+// Prints from a hidden frame that holds nothing but the labels, one per page.
+function printLabels(design, designs, onError) {
+  try {
+    onError("");
+    const pages = designs
+      .map((d, i) => `<div class="label">${renderToStaticMarkup(<VoucherCanvas design={d} idSuffix={`-print${i}`} />)}</div>`)
+      .join("");
 
-  return createPortal(
-    <div className="rack-print-root">
-      <style>{`
+    document.getElementById("label-print-frame")?.remove(); // left over from the last print
+    const frame = document.createElement("iframe");
+    frame.id = "label-print-frame";
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    frame.onload = () => {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    };
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+      <style>
         @page { size: ${design.widthMM}mm ${design.heightMM}mm; margin: 0; }
-        @media print {
-          .product-label { width: 100vw; height: 100vh; overflow: hidden; break-after: page; }
-          .product-label:last-child { break-after: auto; }
-        }
-      `}</style>
-      {designs.map((d, i) => (
-        <div key={i} className="product-label">
-          <VoucherCanvas design={d} idSuffix={`-print${i}`} />
-        </div>
-      ))}
-    </div>,
-    document.body
-  );
+        html, body { margin: 0; padding: 0; }
+        .label { width: ${design.widthMM}mm; height: ${design.heightMM}mm; overflow: hidden; break-after: page; }
+        .label:last-child { break-after: auto; }
+        .label > svg { display: block; width: 100%; height: 100%; }
+      </style></head><body>${pages}</body></html>`;
+    document.body.appendChild(frame);
+  } catch (e) {
+    onError(`Could not prepare the labels: ${e.message}`);
+  }
 }
