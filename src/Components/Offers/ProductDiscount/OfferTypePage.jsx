@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, Trash2, Power, Layers, Search, X } from 'lucide-react'
 // Change this if your API lives on a different base URL
 const API = 'https://gripstyleapi.runasp.net/api/MOffer'
 const GROUP_API = 'https://gripstyleapi.runasp.net/api/MTempGroup'
+const RACK_API = 'https://gripstyleapi.runasp.net/api/Rack'
 const MAX_SLOTS = 10
 const MAX_GROUP_BARCODES = 500
 
@@ -314,10 +315,157 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
   )
 }
 
+// ---------------- rack barcode picker ----------------
+// Pick a rack, then tick barcodes on it. Switching racks keeps the ticks, so one group can
+// take barcodes from several racks, and they may belong to different sub-categories.
+
+function RackGroupPicker({ initial, initialRackId, onConfirm, onCancel }) {
+  const [racks, setRacks] = useState([])
+  const [rackId, setRackId] = useState(initialRackId || '')
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [search, setSearch] = useState('')
+  const [err, setErr] = useState('')
+  const [selected, setSelected] = useState(() => new Set(initial))
+
+  useEffect(() => {
+    request(`${RACK_API}/ActiveRacks`)
+      .then(setRacks)
+      .catch((e) => setErr(e.message))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setItems([])
+    setErr('')
+    setLoading(Boolean(rackId))
+    if (rackId) {
+      request(`${RACK_API}/Scan?rackId=${rackId}`)
+        .then((res) => {
+          if (!cancelled) setItems([...new Map(res.items.map((p) => [p.barcode, p])).values()])
+        })
+        .catch((e) => !cancelled && setErr(e.message))
+        .finally(() => !cancelled && setLoading(false))
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [rackId])
+
+  const term = search.trim().toLowerCase()
+  const rows = items.filter((p) =>
+    [p.barcode, p.productName, p.size, p.colour].some((v) => String(v || '').toLowerCase().includes(term))
+  )
+
+  const toggle = (barcode) => {
+    setErr('')
+    const next = new Set(selected)
+    if (next.has(barcode)) next.delete(barcode)
+    else if (next.size >= MAX_GROUP_BARCODES) return setErr(`A group can hold at most ${MAX_GROUP_BARCODES} barcodes`)
+    else next.add(barcode)
+    setSelected(next)
+  }
+
+  const selectAll = () => {
+    const all = [...new Set([...selected, ...rows.map((p) => p.barcode)])]
+    setErr(all.length > MAX_GROUP_BARCODES ? `Stopped at the ${MAX_GROUP_BARCODES}-barcode limit` : '')
+    setSelected(new Set(all.slice(0, MAX_GROUP_BARCODES)))
+  }
+
+  // Enter must not save the whole offer
+  const noSubmit = (e) => e.key === 'Enter' && e.preventDefault()
+
+  return (
+    <div className="of-picker">
+      <div className="of-picker__head">
+        <strong>Custom group from a rack</strong>
+        <button type="button" className="of-icon-btn of-icon-btn--sm" onClick={onCancel} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+
+      <div className="of-scan">
+        <select className="of-input" value={rackId} onChange={(e) => setRackId(e.target.value)} aria-label="Rack">
+          <option value="">Choose a rack…</option>
+          {racks.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.rackCode}
+              {r.rackName ? ` · ${r.rackName}` : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="of-search">
+        <Search size={15} />
+        <input
+          className="of-input"
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={noSubmit}
+          placeholder="Search this rack"
+        />
+      </div>
+
+      <div className="of-picker__bar">
+        <span>
+          <strong>{selected.size}</strong> selected
+        </span>
+        <span className="of-picker__bar-actions">
+          <button type="button" className="of-link-btn" onClick={selectAll} disabled={rows.length === 0}>
+            Select all{term ? ' matching' : ''}
+          </button>
+          <button
+            type="button"
+            className="of-link-btn"
+            onClick={() => setSelected(new Set())}
+            disabled={selected.size === 0}
+          >
+            Clear
+          </button>
+        </span>
+      </div>
+
+      {err && <p className="of-msg of-msg--error">{err}</p>}
+
+      <div className="of-picker__list">
+        {!rackId && <p className="of-hint">Choose a rack to see its barcodes.</p>}
+        {loading && <p className="of-hint">Loading…</p>}
+        {rackId && !loading && rows.length === 0 && !err && <p className="of-hint">No barcodes found on this rack.</p>}
+        {rows.map((p) => (
+          <label key={p.barcode} className={`of-prod ${selected.has(p.barcode) ? 'is-on' : ''}`}>
+            <input type="checkbox" checked={selected.has(p.barcode)} onChange={() => toggle(p.barcode)} />
+            <span className="of-prod__code">{p.barcode}</span>
+            <span className="of-prod__meta">
+              {[p.productName, p.size, p.colour, `₹${p.mrp}`, `${p.rackQuantity} on rack`].filter(Boolean).join(' · ')}
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <div className="of-picker__foot">
+        <button type="button" className="of-ghost-btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="of-solid-btn"
+          disabled={selected.size === 0}
+          onClick={() => onConfirm(Array.from(selected), rackId)}
+        >
+          Create group with {selected.size} barcode{selected.size === 1 ? '' : 's'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ---------------- slot editor ----------------
 
 function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByCat, ensureSubs }) {
   const [pickerIndex, setPickerIndex] = useState(null)
+  const [addingRack, setAddingRack] = useState(false)
   const [code, setCode] = useState('')
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState(null) // { kind: 'ok' | 'warn' | 'error', text }
@@ -353,7 +501,7 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
           )
         )
       } else {
-        const blank = slots.findIndex((s) => !s.categoryId && !s.subCategoryId)
+        const blank = slots.findIndex((s) => !s.fromRack && !s.categoryId && !s.subCategoryId)
         if (blank < 0 && slots.length >= MAX_SLOTS) {
           setScanMsg({ kind: 'warn', text: `You can add at most ${MAX_SLOTS} rows` })
           return
@@ -381,9 +529,19 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
     onChange(slots.map((s, idx) => (idx === i ? { ...s, ...patch } : s)))
   const remove = (i) => {
     setPickerIndex(null)
-    onChange(slots.filter((_, idx) => idx !== i))
+    // the last row is never removed, only emptied
+    onChange(slots.length === 1 ? [emptySlot()] : slots.filter((_, idx) => idx !== i))
   }
   const add = () => onChange([...slots, emptySlot()])
+
+  const blankAt = slots.findIndex((s) => !s.fromRack && !s.categoryId && !s.subCategoryId)
+  const addRackGroup = (barcodes, rackId) => {
+    const row = { ...emptySlot(), isGroup: true, fromRack: true, rackId, barcodes }
+    onChange(
+      blankAt >= 0 ? slots.map((s, i) => (i === blankAt ? { ...row, qty: s.qty } : s)) : [...slots, row]
+    )
+    setAddingRack(false)
+  }
 
   // Only plain sub-category rows block each other; groups are identified by their barcodes
   const takenElsewhere = (i) =>
@@ -431,6 +589,59 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
         const catName = categories.find((c) => String(c.id) === String(s.categoryId))?.name
         const subName = subs?.find((sc) => String(sc.id) === String(s.subCategoryId))?.name
         const scopeLabel = subName ? `${subName}${catName ? ` (${catName})` : ''}` : 'the chosen sub-category'
+
+        if (s.fromRack) {
+          return (
+            <div className={`of-slot ${hideQty ? 'of-slot--noqty' : ''}`} key={i}>
+              <div className="of-groupbar of-groupbar--rack">
+                <div className="of-groupbar__text">
+                  <strong>
+                    Rack group · {s.barcodes.length} barcode{s.barcodes.length === 1 ? '' : 's'}
+                  </strong>
+                  <span>
+                    {s.barcodes.slice(0, 4).join(', ')}
+                    {s.barcodes.length > 4 ? ` +${s.barcodes.length - 4} more` : ''}
+                  </span>
+                </div>
+                <div className="of-groupbar__actions">
+                  <button type="button" className="of-link-btn" onClick={() => setPickerIndex(i)}>
+                    Edit
+                  </button>
+                </div>
+              </div>
+
+              {!hideQty && (
+                <input
+                  className="of-input of-input--qty"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={s.qty}
+                  onChange={(e) => update(i, { qty: e.target.value })}
+                  aria-label="Quantity"
+                />
+              )}
+
+              <button type="button" className="of-icon-btn" onClick={() => remove(i)} aria-label="Remove row">
+                <Trash2 size={16} />
+              </button>
+
+              {pickerIndex === i && (
+                <div className="of-slot__extra">
+                  <RackGroupPicker
+                    initial={s.barcodes}
+                    initialRackId={s.rackId}
+                    onCancel={() => setPickerIndex(null)}
+                    onConfirm={(barcodes, rackId) => {
+                      update(i, { barcodes, rackId })
+                      setPickerIndex(null)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )
+        }
 
         return (
           <div className={`of-slot ${hideQty ? 'of-slot--noqty' : ''}`} key={i}>
@@ -558,6 +769,15 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
       <button type="button" className="of-ghost-btn" onClick={add} disabled={slots.length >= MAX_SLOTS}>
         <Plus size={16} /> Add sub-category
       </button>
+      <button
+        type="button"
+        className="of-ghost-btn"
+        onClick={() => setAddingRack(true)}
+        disabled={addingRack || (blankAt < 0 && slots.length >= MAX_SLOTS)}
+      >
+        <Layers size={16} /> Add from a rack
+      </button>
+      {addingRack && <RackGroupPicker initial={[]} onCancel={() => setAddingRack(false)} onConfirm={addRackGroup} />}
     </section>
   )
 }
@@ -661,8 +881,8 @@ export function OfferTypePage({ config, onBack }) {
 
   const validateSlots = (slots, label) => {
     for (const s of slots) {
-      if (!s.categoryId) return `Choose a category for every ${label} row`
-      if (!s.subCategoryId) return `Choose a sub-category for every ${label} row`
+      if (!s.fromRack && !s.categoryId) return `Choose a category for every ${label} row`
+      if (!s.fromRack && !s.subCategoryId) return `Choose a sub-category for every ${label} row`
       if (s.isGroup && s.barcodes.length === 0) {
         return `Pick at least one barcode for the custom group in ${label}`
       }
@@ -731,7 +951,8 @@ export function OfferTypePage({ config, onBack }) {
           const group = await request(GROUP_API, {
             method: 'POST',
             body: JSON.stringify({
-              subCategoryId: Number(s.subCategoryId),
+              // a rack group may mix sub-categories, so it is not locked to one
+              subCategoryId: s.fromRack ? null : Number(s.subCategoryId),
               barcodes: s.barcodes,
             }),
           })
@@ -739,7 +960,7 @@ export function OfferTypePage({ config, onBack }) {
           createdGroupIds.push(group.id)
 
           out.push({
-            subCategoryId: Number(s.subCategoryId),
+            subCategoryId: s.fromRack ? null : Number(s.subCategoryId),
             tempGroupId: Number(group.id),
             isGroup: true,
             qty: Number(s.qty),
@@ -1086,6 +1307,7 @@ export function OfferTypePage({ config, onBack }) {
         .of-slot .of-input--qty { grid-column: 1; }
         .of-slot .of-icon-btn { grid-column: 2; justify-self: end; }
         .of-slot__extra { grid-column: 1 / -1; }
+        .of-groupbar--rack { grid-column: span 2; min-width: 0; }
 
         .of-icon-btn {
           width: 40px; height: 40px; border-radius: 10px; border: 1.5px solid #D9D6E4;
