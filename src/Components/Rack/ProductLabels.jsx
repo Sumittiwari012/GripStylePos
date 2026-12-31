@@ -100,7 +100,7 @@ function LabelDialog({ rack, onClose }) {
   const [designing, setDesigning] = useState(false);
   const [showMrp, setShowMrp] = useState(true);
   const [showOffer, setShowOffer] = useState(true);
-  const [perPiece, setPerPiece] = useState(false);
+  const [perPiece, setPerPiece] = useState(true); // as many labels as the rack count
   const [skipped, setSkipped] = useState(() => new Set());
   const [printing, setPrinting] = useState(false);
   const [error, setError] = useState("");
@@ -201,7 +201,7 @@ function LabelDialog({ rack, onClose }) {
             <label key={r.barcode} className="rk-product">
               <span>
                 <input type="checkbox" checked={!skipped.has(r.barcode)} onChange={() => toggle(r.barcode)} />{" "}
-                <strong>{r.barcode}</strong> {r.productName}
+                <strong>{r.barcode}</strong> {r.productName} · {Math.max(r.rackQuantity, 0)} on rack
               </span>
               <span>
                 MRP {rupees(Number(r.mrp))}
