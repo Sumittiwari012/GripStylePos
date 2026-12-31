@@ -158,23 +158,11 @@ export function RackDetail() {
     setBusy("add"); setActErr(null);
     try {
       const p = await RackApi.findByBarcode(code);
-      const here = p.racks.find((r) => r.id === id);
-      const others = p.racks.filter((r) => r.id !== id);
-      const where = others.map((r) => `${r.rackCode} (${r.rackQuantity})`).join(", ");
-
-      // With zero or negative stock the server saves that number on the rack.
-      if (addQty !== "" || p.quantity <= 0 || p.unassignedQuantity > 0) {
-        const quantity = addQty !== "" ? Number(addQty) : undefined;
-        const r = await RackApi.assignProducts(id, [{ barcode: p.barcode, quantity }]);
-        notify(`${p.productName}: ${r.items[0].quantity} on this rack`);
-      } else if (others.length) {
-        if (!window.confirm(`${p.productName} has no unassigned stock. It is on ${where}. Move it all to this rack?`)) return;
-        for (const r of others) await RackApi.moveProduct(r.id, id, p.barcode);
-        notify(`${p.productName} moved here`);
-      } else {
-        notify(here ? `${p.productName} is already on this rack.` : `All stock of ${p.productName} is on other racks.`, "err");
-        return;
-      }
+      const where = p.racks.filter((r) => r.id !== id).map((r) => r.rackCode).join(", ");
+      // A scanned product is physically here, so it is always added.
+      const quantity = addQty !== "" ? Number(addQty) : undefined;
+      const r = await RackApi.assignProducts(id, [{ barcode: p.barcode, quantity }]);
+      notify(`${p.productName}: ${r.items[0].quantity} on this rack${where ? `. Also listed on ${where}` : ""}`);
       setBarcode(""); setAddQty("");
       refresh();
     } catch (e) { setActErr(e); } finally { setBusy(""); }
@@ -280,7 +268,7 @@ export function RackDetail() {
           <ScanButton onScan={addBarcode} className="au-btn">Scan</ScanButton>
         </form>
         <p className="au-muted">
-          Leave quantity empty to add all unassigned stock, or enter how many should be on this rack. If all of it is on other racks, you are asked before it moves here.
+          Every scanned product is added. Leave quantity empty to take it from stock, or enter how many are on this rack.
         </p>
       </Card>
 
