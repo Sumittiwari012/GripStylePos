@@ -13,6 +13,24 @@
 .au-selbar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
 .au-selbar label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
 
+/* ───── manager screens: large, simple touch targets ───── */
+.rk-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-bottom: 1rem; }
+.rk-tabs button { min-height: 52px; font: inherit; font-weight: 600; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+.rk-tabs button.on { background: #16233b; border-color: #16233b; color: #fff; }
+.rk-big { min-height: 48px; justify-content: center; font-size: 1.05rem; }
+.rk-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+.rk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; margin: .75rem 0; }
+.rk-tile { display: flex; flex-direction: column; gap: .4rem; padding: .9rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; text-align: center; }
+.rk-tile .au-btn { justify-content: center; min-height: 42px; }
+.rk-pick { font: inherit; cursor: pointer; min-height: 90px; justify-content: center; }
+.rk-code { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.rk-product { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.rk-info { display: flex; flex-direction: column; gap: .2rem; }
+.rk-product .au-btn { min-height: 42px; }
+.rk-done { margin-top: .75rem; padding: .75rem; border-radius: 8px; background: #e7f6ec; border: 1px solid #9ed0ae; color: #14532d; font-weight: 600; }
+.rk-more { margin: 1rem 0; }
+.rk-more summary { cursor: pointer; padding: .5rem 0; }
+
 /* The print sheet lives outside .au, so it uses plain colours. */
 .rack-print-root { display: none; }
 
