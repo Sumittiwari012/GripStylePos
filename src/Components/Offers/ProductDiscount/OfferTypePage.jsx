@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Plus, Trash2, Power, Layers, Search, X } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Power, Layers, Search, X, Check } from 'lucide-react'
 
 // Change this if your API lives on a different base URL
 const API = 'https://gripstyleapi.runasp.net/api/MOffer'
@@ -315,6 +315,125 @@ function CustomGroupPicker({ categoryId, subCategoryId, scopeLabel, initial, onC
   )
 }
 
+// ---------------- offers running on each barcode ----------------
+// Same rule as the backend: a group slot matches by group, any other slot by sub-category.
+
+async function loadOfferedBarcodes() {
+  const [offers, products] = await Promise.all([
+    request(`${API}?onlyLive=true`),
+    request(`${API}/product-memberships`),
+  ])
+  const result = new Map() // barcode -> names of the live offers it is in
+  for (const p of products) {
+    const names = offers
+      .filter((o) =>
+        [...o.buySlots, ...o.getSlots].some((s) =>
+          s.isGroup ? p.groupIds.includes(s.tempGroupId) : s.subCategoryId === p.subCategoryId
+        )
+      )
+      .map((o) => o.name)
+    if (names.length) result.set(p.barcode, names)
+  }
+  return result
+}
+
+// ---------------- OTP unlock for purchase prices ----------------
+
+let rackToken = '' // kept while the page is open, so the OTP is asked only once
+
+function PriceUnlock({ onUnlock }) {
+  const [users, setUsers] = useState(null) // null until the person asks to see prices
+  const [userId, setUserId] = useState('')
+  const [otp, setOtp] = useState('')
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const run = async (action) => {
+    setBusy(true)
+    setErr('')
+    try {
+      await action()
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const post = (path, body) => request(`${RACK_API}/${path}`, { method: 'POST', body: JSON.stringify(body) })
+
+  const open = () => run(async () => setUsers(await request(`${RACK_API}/LoginUsers`)))
+  const send = () =>
+    run(async () => {
+      await post('SendOtp', { userId: Number(userId) })
+      setSent(true)
+    })
+  const verify = () =>
+    run(async () => {
+      const res = await post('VerifyOtp', { userId: Number(userId), otpVal: Number(otp) })
+      rackToken = res.token
+      onUnlock()
+    })
+
+  if (!users) {
+    return (
+      <>
+        <button type="button" className="of-link-btn" onClick={open} disabled={busy}>
+          Show purchase prices
+        </button>
+        {err && <p className="of-msg of-msg--error">{err}</p>}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <div className="of-scan">
+        <select
+          className="of-input"
+          value={userId}
+          onChange={(e) => {
+            setUserId(e.target.value)
+            setSent(false)
+          }}
+          aria-label="User"
+        >
+          <option value="">Who are you?</option>
+          {users.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name || `User ${u.id}`}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="of-solid-btn" onClick={send} disabled={busy || !userId}>
+          {sent ? 'Resend' : 'Send OTP'}
+        </button>
+      </div>
+      {sent && (
+        <div className="of-scan">
+          <input
+            className="of-input"
+            inputMode="numeric"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              verify()
+            }}
+            placeholder="Enter OTP"
+            aria-label="OTP"
+          />
+          <button type="button" className="of-solid-btn" onClick={verify} disabled={busy || !otp}>
+            Verify
+          </button>
+        </div>
+      )}
+      {err && <p className="of-msg of-msg--error">{err}</p>}
+    </>
+  )
+}
+
 // ---------------- rack barcode picker ----------------
 // Pick a rack, then tick barcodes on it. Switching racks keeps the ticks, so one group can
 // take barcodes from several racks, and they may belong to different sub-categories.
@@ -327,6 +446,39 @@ function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group 
   const [search, setSearch] = useState('')
   const [err, setErr] = useState('')
   const [selected, setSelected] = useState(() => new Set(initial))
+  const [offered, setOffered] = useState(null) // null while loading
+  const [offerFilter, setOfferFilter] = useState('all') // all | with | without
+  const [unlocked, setUnlocked] = useState(Boolean(rackToken))
+  const [prices, setPrices] = useState(new Map())
+
+  useEffect(() => {
+    loadOfferedBarcodes()
+      .then(setOffered)
+      .catch((e) => setErr(`Could not check running offers: ${e.message}`))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setPrices(new Map())
+    if (rackId && unlocked) {
+      request(`${RACK_API}/PurchasePrices?rackId=${rackId}`, {
+        headers: { 'X-Rack-Token': rackToken },
+      })
+        .then((list) => {
+          if (!cancelled) setPrices(new Map(list.map((p) => [p.barcode, p.purchasePrice])))
+        })
+        .catch((e) => {
+          if (cancelled) return
+          // most likely the 60-minute session ran out: ask for the OTP again
+          rackToken = ''
+          setUnlocked(false)
+          setErr(e.message)
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [rackId, unlocked])
 
   useEffect(() => {
     request(`${RACK_API}/ActiveRacks`)
@@ -353,8 +505,10 @@ function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group 
   }, [rackId])
 
   const term = search.trim().toLowerCase()
-  const rows = items.filter((p) =>
-    [p.barcode, p.productName, p.size, p.colour].some((v) => String(v || '').toLowerCase().includes(term))
+  const rows = items.filter(
+    (p) =>
+      [p.barcode, p.productName, p.size, p.colour].some((v) => String(v || '').toLowerCase().includes(term)) &&
+      (offerFilter === 'all' || !offered || offered.has(p.barcode) === (offerFilter === 'with'))
   )
 
   const toggle = (barcode) => {
@@ -408,13 +562,35 @@ function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group 
         />
       </div>
 
+      {offered && (
+        <div className="of-radios" role="group" aria-label="Filter by offer">
+          {[
+            ['all', 'All'],
+            ['with', 'Offer running'],
+            ['without', 'No offer'],
+          ].map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className={`of-radio ${offerFilter === val ? 'is-on' : ''}`}
+              onClick={() => setOfferFilter(val)}
+              aria-pressed={offerFilter === val}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!unlocked && <PriceUnlock onUnlock={() => { setErr(''); setUnlocked(true) }} />}
+
       <div className="of-picker__bar">
         <span>
           <strong>{selected.size}</strong> selected
         </span>
         <span className="of-picker__bar-actions">
           <button type="button" className="of-link-btn" onClick={selectAll} disabled={rows.length === 0}>
-            Select all{term ? ' matching' : ''}
+            Select all{term || offerFilter !== 'all' ? ' matching' : ''}
           </button>
           <button
             type="button"
@@ -438,7 +614,21 @@ function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group 
             <input type="checkbox" checked={selected.has(p.barcode)} onChange={() => toggle(p.barcode)} />
             <span className="of-prod__code">{p.barcode}</span>
             <span className="of-prod__meta">
-              {[p.productName, p.size, p.colour, `₹${p.mrp}`, `${p.rackQuantity} on rack`].filter(Boolean).join(' · ')}
+              {[
+                p.productName,
+                p.size,
+                p.colour,
+                `MRP ₹${p.mrp}`,
+                unlocked && prices.has(p.barcode) && `Purchase ${prices.get(p.barcode) != null ? `₹${prices.get(p.barcode)}` : '—'}`,
+                `${p.rackQuantity} on rack`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              {offered?.has(p.barcode) && (
+                <span className="of-prod__offer">
+                  <Check size={13} strokeWidth={3} /> {offered.get(p.barcode).join(', ')}
+                </span>
+              )}
             </span>
           </label>
         ))}
@@ -1631,6 +1821,7 @@ export function OfferTypePage({ config, onBack }) {
         .of-prod input { width: 18px; height: 18px; accent-color: var(--base); grid-row: 1 / span 2; }
         .of-prod__code { font-weight: 600; font-size: 13.5px; }
         .of-prod__meta { font-size: 12px; color: #6B667F; }
+        .of-prod__offer { display: flex; align-items: center; gap: 4px; color: #1E6B35; font-weight: 600; }
         .of-picker__foot { display: flex; justify-content: flex-end; gap: 8px; }
 
         .of-radios { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
