@@ -95,7 +95,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                 <th>Size</th>
                 <th>Colour</th>
                 <th className="au-num">MRP</th>
-                <th className="au-num">Quantity</th>
+                <th className="au-num">On rack</th>
               </tr>
             </thead>
             <tbody>
@@ -118,7 +118,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                   <td>{i.size || "–"}</td>
                   <td>{i.colour || "–"}</td>
                   <td className="au-num">{Number(i.mrp).toFixed(2)}</td>
-                  <td className="au-num">{i.rackQuantity != null ? qty(i.rackQuantity) : "–"}</td>
+                  <td className="au-num">{qty(i.rackQuantity)}</td>
                 </tr>
               ))}
             </tbody>
@@ -163,7 +163,7 @@ export function RackQr({ rack }) {
       </div>
       <div className="au-qr-side">
         <p className="au-muted" style={{ margin: 0 }}>
-          Print this and stick it on the rack. Anyone who scans it sees what is on the rack.
+          Print this and stick it on the rack. Anyone who scans it sees what is on the rack and how many are on it.
         </p>
         <small className="au-muted" style={{ wordBreak: "break-all" }}>{url}</small>
         <button className="au-btn" onClick={download}>Download QR code</button>
@@ -198,7 +198,7 @@ export function LocateResult({ result, rackHref }) {
           <div key={rack.id} className="au-banner">
             <div>
               <span className="au-codebox">{rack.rackCode}</span> <strong>{rack.rackName}</strong>
-              {rack.rackQuantity != null && <span className="au-chip">Quantity {qty(rack.rackQuantity)}</span>}
+              <span className="au-chip">{qty(rack.rackQuantity)} on this rack</span>
               <small className="au-muted au-block">{[rack.godown, rack.section].filter(Boolean).join(", ") || "No location details"}</small>
             </div>
             <Link className="au-btn au-btn-primary" to={rackHref(rack)}>Open rack</Link>

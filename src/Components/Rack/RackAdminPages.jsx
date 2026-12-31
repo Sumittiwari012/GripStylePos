@@ -2,12 +2,46 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { qty } from "../Audit/api";
 import { Card, ErrorBox, Field, FindBar, Loading, Modal, ScanButton, useLoad, useToast } from "../Audit/ui";
-import { RACK_BASE, RackApi } from "./rackApi";
+import { parseRackCode, RACK_BASE, RackApi } from "./rackApi";
 import { LocateModal, RackPrintSheet, RackQr, RackShell, rackPlace } from "./rackUi";
 
 const HOME = `${RACK_BASE}/manage`;
 const ALL_RACKS = { to: HOME, label: "All racks" };
 const rackLabel = (r) => (r.rackName ? `${r.rackCode} (${r.rackName})` : r.rackCode);
+
+// Finds the rack from a scanned label (QR holds a link) or a typed rack number.
+// Old labels that hold the rack's id still work.
+const findRack = (racks, text) => {
+  const code = (parseRackCode(text) ?? String(text).trim()).toLowerCase();
+  return (
+    racks.find((r) => r.isActive && r.rackCode.toLowerCase() === code) ||
+    racks.find((r) => r.isActive && String(r.id) === code)
+  );
+};
+
+// Scan a rack label with the camera or a USB scanner, or type the rack number.
+function RackScanBox({ racks, onPick, label = "Scan the rack label" }) {
+  const [text, setText] = useState("");
+  const [err, setErr] = useState(null);
+  const pick = (raw) => {
+    if (!String(raw).trim()) return;
+    const rack = findRack(racks, raw);
+    setText("");
+    if (!rack) return setErr(new Error("That rack was not found. Scan the label on the rack."));
+    setErr(null);
+    onPick(rack);
+  };
+  return (
+    <form className="au-form" onSubmit={(e) => { e.preventDefault(); pick(text); }}>
+      <ScanButton onScan={pick} className="au-btn au-btn-primary rk-big">{label}</ScanButton>
+      <Field label="Or type the rack number">
+        <input className="au-input au-input-big" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" autoFocus />
+      </Field>
+      <button className="au-btn rk-big" disabled={!text.trim()}>Open rack</button>
+      <ErrorBox error={err} />
+    </form>
+  );
+}
 
 // ═════════════ Manager home: Racks | Add products | Find a product ═════════════
 export function RackHome() {
@@ -46,7 +80,9 @@ export function RackHome() {
                 <button className="au-btn au-btn-primary rk-big" onClick={() => open("racks")}>Go to Racks</button>
               </Card>
             ) : !chosen ? (
-              <Card title="Step 1: Which rack are you filling?">
+              <Card title="Step 1: Scan the rack you are filling">
+                <RackScanBox racks={racks} onPick={(r) => open("add", r.id)} />
+                <p className="au-muted">No label? Tap the rack:</p>
                 <div className="rk-grid">
                   {racks.filter((r) => r.isActive).map((r) => (
                     <button key={r.id} className="rk-tile rk-pick" onClick={() => open("add", r.id)}>
@@ -63,7 +99,7 @@ export function RackHome() {
                   <button className="au-btn" onClick={() => open("add")}>Choose another rack</button>
                 </div>
                 {/* key: start fresh when the rack changes */}
-                <RackProducts key={chosen.id} rackId={chosen.id} racks={racks} />
+                <RackProducts key={chosen.id} rackId={chosen.id} racks={racks} onRackScan={(r) => open("add", r.id)} />
               </>
             )
           )}
@@ -161,7 +197,7 @@ function FindTab() {
 }
 
 // ═════════════ Scan products onto one rack, and change the rack of each ═════════════
-function RackProducts({ rackId, racks }) {
+function RackProducts({ rackId, racks, onRackScan }) {
   const view = useLoad(() => RackApi.scan(rackId), [rackId]);
   const [barcode, setBarcode] = useState("");
   const [count, setCount] = useState("");
@@ -169,6 +205,7 @@ function RackProducts({ rackId, racks }) {
   const [actErr, setActErr] = useState(null);
   const [pending, setPending] = useState(0);
   const [moving, setMoving] = useState(null); // product whose rack is being changed
+  const [editing, setEditing] = useState(null); // product whose quantity is being changed
   const queue = useRef(Promise.resolve());
 
   const here = racks.find((r) => r.id === rackId);
@@ -178,18 +215,35 @@ function RackProducts({ rackId, racks }) {
   const add = (raw) => {
     const code = String(raw).trim();
     if (!code) return;
+    // A rack label scanned here switches to that rack.
+    if (parseRackCode(code)) {
+      const rack = findRack(racks, code);
+      setBarcode("");
+      if (!rack) return setActErr(new Error("That rack was not found."));
+      return onRackScan(rack);
+    }
     const quantity = count === "" ? undefined : Number(count);
     setBarcode(""); setCount(""); setPending((n) => n + 1);
     queue.current = queue.current.then(async () => {
       setActErr(null); setDone("");
+      let p;
       try {
-        const p = await RackApi.findByBarcode(code);
+        p = await RackApi.findByBarcode(code);
+        const others = p.racks.filter((x) => x.id !== rackId);
+        const had = p.racks.find((x) => x.id === rackId)?.rackQuantity;
         const r = await RackApi.assignProducts(rackId, [{ barcode: p.barcode, quantity }]);
-        const also = p.racks.filter((x) => x.id !== rackId).map((x) => x.rackCode).join(", ");
-        setDone(`Added ${p.productName}. ${r.items[0].quantity} on this rack.${also ? ` It is also listed on ${also}.` : ""}`);
+        const now = r.items[0].quantity;
+        const left = p.quantity - others.reduce((n, x) => n + Math.max(x.rackQuantity, 0), 0) - now;
+        setDone(
+          (quantity === undefined && had > 0
+            ? `${p.productName} is already on this rack: ${now}. Use “Change quantity” to edit it.`
+            : `Added ${p.productName}. ${now} on this rack.`) +
+          (left > 0 ? ` ${left} more can go on another rack.` : "")
+        );
         view.reload();
       } catch (e) {
-        setActErr(new Error(`Barcode ${code} was not added. ${e.message}`));
+        const where = p?.racks.filter((x) => x.id !== rackId).map((x) => `${x.rackCode} (${x.rackQuantity})`).join(", ");
+        setActErr(new Error(`Barcode ${code} was not added. ${e.message}${where ? ` It is on ${where}.` : ""}`));
       } finally {
         setPending((n) => n - 1);
       }
@@ -242,12 +296,27 @@ function RackProducts({ rackId, racks }) {
               </div>
               <div className="rk-actions">
                 <button className="au-btn au-btn-primary" onClick={() => setMoving(i)}>Change rack</button>
+                <button className="au-btn" onClick={() => setEditing(i)}>Change quantity</button>
                 <button className="au-btn au-btn-ghost" onClick={() => remove(i)}>Remove</button>
               </div>
             </div>
           ))
         )}
       </Card>
+
+      {editing && (
+        <ChangeQuantity
+          item={editing}
+          rackId={rackId}
+          onClose={() => setEditing(null)}
+          onSaved={(n) => {
+            setDone(`${editing.productName}: ${n} on this rack.`);
+            setActErr(null);
+            setEditing(null);
+            view.reload();
+          }}
+        />
+      )}
 
       {moving && (
         <ChangeRack
@@ -287,8 +356,14 @@ function ChangeRack({ item, from, racks, onClose, onMoved }) {
           <input className="au-input" type="number" min="1" max={item.rackQuantity} value={count} onChange={(e) => setCount(e.target.value)} />
         </Field>
       )}
-      <p>Tap the new rack:</p>
-      {racks.length === 0 && <p className="au-muted">There is no other rack. Make one first.</p>}
+      {racks.length === 0 ? (
+        <p className="au-muted">There is no other rack. Make one first.</p>
+      ) : (
+        <>
+          <RackScanBox racks={racks} onPick={(r) => !busy && move(r)} label="Scan the new rack label" />
+          <p className="au-muted">Or tap the new rack:</p>
+        </>
+      )}
       <div className="rk-grid">
         {racks.map((r) => (
           <button key={r.id} className="rk-tile rk-pick" disabled={busy} onClick={() => move(r)}>
@@ -298,6 +373,33 @@ function ChangeRack({ item, from, racks, onClose, onMoved }) {
         ))}
       </div>
       <ErrorBox error={err} />
+    </Modal>
+  );
+}
+
+function ChangeQuantity({ item, rackId, onClose, onSaved }) {
+  const [count, setCount] = useState(String(item.rackQuantity));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      const r = await RackApi.assignProducts(rackId, [{ barcode: item.barcode, quantity: Number(count) }]);
+      onSaved(r.items[0].quantity);
+    } catch (x) { setErr(x); setBusy(false); }
+  };
+
+  return (
+    <Modal title={item.productName} onClose={onClose}>
+      <form className="au-form" onSubmit={save}>
+        <Field label="How many are on this rack?">
+          <input className="au-input au-input-big" type="number" min="1" step="1" value={count} onChange={(e) => setCount(e.target.value)} required autoFocus />
+        </Field>
+        <button className="au-btn au-btn-primary rk-big" disabled={busy}>Save</button>
+        <ErrorBox error={err} />
+      </form>
     </Modal>
   );
 }
@@ -340,7 +442,7 @@ export function RackDetail() {
   return (
     <RackShell admin title={`Rack ${rackLabel(rack)}`} subtitle={rackPlace(rack) || undefined} back={ALL_RACKS}>
       {rack.isActive ? (
-        <RackProducts key={`${id}-${version}`} rackId={id} racks={data} />
+        <RackProducts key={`${id}-${version}`} rackId={id} racks={data} onRackScan={(r) => nav(`${HOME}/${r.id}`)} />
       ) : (
         <Card><p>This rack is switched off, so products cannot be added to it.</p></Card>
       )}
