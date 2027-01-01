@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Plus, Trash2, Power, Layers, Search, X, Check } from 'lucide-react'
 
 // Change this if your API lives on a different base URL
@@ -661,11 +661,149 @@ function RackGroupPicker({ initial, initialRackId, confirmLabel = 'Create group 
   )
 }
 
+// ---------------- whole rack picker ----------------
+// Tick one or more rack codes: every barcode on those racks goes into ONE custom group.
+
+function WholeRackPicker({ confirmLabel = 'Create group from', onConfirm, onCancel }) {
+  const [racks, setRacks] = useState([])
+  const [picked, setPicked] = useState(() => new Set())
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const open = useRef(true) // false once closed, so a late reply cannot add anything
+
+  useEffect(() => {
+    open.current = true
+    request(`${RACK_API}/ActiveRacks`)
+      .then(setRacks)
+      .catch((e) => setErr(e.message))
+      .finally(() => setLoading(false))
+    return () => {
+      open.current = false
+    }
+  }, [])
+
+  const term = search.trim().toLowerCase()
+  const rows = racks.filter((r) => `${r.rackCode} ${r.rackName || ''}`.toLowerCase().includes(term))
+
+  const toggle = (id) => {
+    setErr('')
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const confirm = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      const chosen = racks.filter((r) => picked.has(r.id))
+      // if any rack fails to load, nothing is added, so no rack is silently left out
+      const results = await Promise.all(chosen.map((r) => request(`${RACK_API}/Scan?rackId=${r.id}`)))
+      if (!open.current) return
+      const barcodes = [...new Set(results.flatMap((res) => res.items.map((p) => p.barcode)).filter(Boolean))]
+
+      if (barcodes.length === 0) return setErr('There are no barcodes on the selected racks')
+      if (barcodes.length > MAX_GROUP_BARCODES) {
+        return setErr(
+          `The selected racks have ${barcodes.length} barcodes. A group can hold at most ${MAX_GROUP_BARCODES}, so pick fewer racks.`
+        )
+      }
+      onConfirm(
+        barcodes,
+        chosen.map((r) => r.rackCode)
+      )
+    } catch (e) {
+      if (open.current) setErr(e.message)
+    } finally {
+      if (open.current) setBusy(false)
+    }
+  }
+
+  return (
+    <div className="of-picker">
+      <div className="of-picker__head">
+        <strong>Whole racks</strong>
+        <button type="button" className="of-icon-btn of-icon-btn--sm" onClick={onCancel} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+
+      <div className="of-search">
+        <Search size={15} />
+        <input
+          className="of-input"
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+          placeholder="Search rack code"
+        />
+      </div>
+
+      <div className="of-picker__bar">
+        <span>
+          <strong>{picked.size}</strong> rack{picked.size === 1 ? '' : 's'} selected
+        </span>
+        <span className="of-picker__bar-actions">
+          <button
+            type="button"
+            className="of-link-btn"
+            onClick={() => setPicked(new Set([...picked, ...rows.map((r) => r.id)]))}
+            disabled={busy || rows.length === 0}
+          >
+            Select all{term ? ' matching' : ''}
+          </button>
+          <button
+            type="button"
+            className="of-link-btn"
+            onClick={() => {
+              setPicked(new Set())
+              setErr('')
+            }}
+            disabled={busy || picked.size === 0}
+          >
+            Clear
+          </button>
+        </span>
+      </div>
+
+      {err && <p className="of-msg of-msg--error">{err}</p>}
+
+      <div className="of-picker__list">
+        {loading && <p className="of-hint">Loading…</p>}
+        {!loading && rows.length === 0 && !err && <p className="of-hint">No racks found.</p>}
+        {rows.map((r) => (
+          <label key={r.id} className={`of-prod ${picked.has(r.id) ? 'is-on' : ''}`}>
+            <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} disabled={busy} />
+            <span className="of-prod__code">{r.rackCode}</span>
+            <span className="of-prod__meta">{r.rackName}</span>
+          </label>
+        ))}
+      </div>
+
+      <div className="of-picker__foot">
+        <button type="button" className="of-ghost-btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="of-solid-btn" onClick={confirm} disabled={busy || picked.size === 0}>
+          {busy ? 'Loading barcodes…' : `${confirmLabel} ${picked.size} rack${picked.size === 1 ? '' : 's'}`}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ---------------- slot editor ----------------
 
 function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByCat, ensureSubs }) {
   const [pickerIndex, setPickerIndex] = useState(null)
   const [addingRack, setAddingRack] = useState(false)
+  const [addingWholeRacks, setAddingWholeRacks] = useState(false)
   const [code, setCode] = useState('')
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState(null) // { kind: 'ok' | 'warn' | 'error', text }
@@ -741,6 +879,14 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
       blankAt >= 0 ? slots.map((s, i) => (i === blankAt ? { ...row, qty: s.qty } : s)) : [...slots, row]
     )
     setAddingRack(false)
+  }
+
+  const addWholeRacks = (barcodes, rackCodes) => {
+    const row = { ...emptySlot(), isGroup: true, fromRack: true, rackCodes, barcodes }
+    onChange(
+      blankAt >= 0 ? slots.map((s, i) => (i === blankAt ? { ...row, qty: s.qty } : s)) : [...slots, row]
+    )
+    setAddingWholeRacks(false)
   }
 
   // Only plain sub-category rows block each other; groups are identified by their barcodes
@@ -823,7 +969,7 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
               <div className="of-groupbar of-groupbar--rack">
                 <div className="of-groupbar__text">
                   <strong>
-                    Rack group · {s.barcodes.length} barcode{s.barcodes.length === 1 ? '' : 's'}
+                    {s.rackCodes ? `Racks ${s.rackCodes.join(', ')}` : 'Rack group'} · {s.barcodes.length} barcode{s.barcodes.length === 1 ? '' : 's'}
                   </strong>
                   <span>
                     {s.barcodes.slice(0, 4).join(', ')}
@@ -860,7 +1006,7 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
                     initialRackId={s.rackId}
                     onCancel={() => setPickerIndex(null)}
                     onConfirm={(barcodes, rackId) => {
-                      update(i, { barcodes, rackId })
+                      update(i, { barcodes, rackId, rackCodes: null })
                       setPickerIndex(null)
                     }}
                   />
@@ -1004,7 +1150,16 @@ function SlotEditor({ title, hint, hideQty, slots, onChange, categories, subsByC
       >
         <Layers size={16} /> Add from a rack
       </button>
+      <button
+        type="button"
+        className="of-ghost-btn"
+        onClick={() => setAddingWholeRacks(true)}
+        disabled={addingWholeRacks || (blankAt < 0 && slots.length >= MAX_SLOTS)}
+      >
+        <Layers size={16} /> Select whole racks
+      </button>
       {addingRack && <RackGroupPicker initial={[]} onCancel={() => setAddingRack(false)} onConfirm={addRackGroup} />}
+      {addingWholeRacks && <WholeRackPicker onCancel={() => setAddingWholeRacks(false)} onConfirm={addWholeRacks} />}
     </section>
   )
 }
@@ -1040,6 +1195,7 @@ function GroupEditor({ groupId }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null) // { kind, text }
   const [fromRack, setFromRack] = useState(false)
+  const [wholeRacks, setWholeRacks] = useState(false)
 
   const load = useCallback(
     () =>
@@ -1091,6 +1247,7 @@ function GroupEditor({ groupId }) {
 
   const addFromRack = (barcodes) => {
     setFromRack(false)
+    setWholeRacks(false)
     change(async () => {
       await request(`${GROUP_API}/${groupId}/barcodes`, {
         method: 'POST',
@@ -1123,6 +1280,14 @@ function GroupEditor({ groupId }) {
       ) : (
         <button type="button" className="of-link-btn" onClick={() => setFromRack(true)} disabled={busy}>
           <Layers size={14} /> Add from a rack
+        </button>
+      )}
+
+      {wholeRacks ? (
+        <WholeRackPicker confirmLabel="Add" onCancel={() => setWholeRacks(false)} onConfirm={addFromRack} />
+      ) : (
+        <button type="button" className="of-link-btn" onClick={() => setWholeRacks(true)} disabled={busy}>
+          <Layers size={14} /> Add whole racks
         </button>
       )}
 
