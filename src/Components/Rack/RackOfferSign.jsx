@@ -138,8 +138,10 @@ function SignDialog({ rack, onClose }) {
       frame.contentWindow.print();
     };
     const body = renderToStaticMarkup(sign);
+    // A5 landscape is printed across the top half of an upright A4 sheet
+    const page = sizeId === "a5" && landscape ? SIZES.find((s) => s.id === "a4") : size;
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Offer sign</title><link rel="stylesheet" href="${SIGN_FONT}"><style>
-      @page { size: ${size.w}mm ${size.h}mm; margin: 0; }
+      @page { size: ${page.w}mm ${page.h}mm; margin: 0; }
       html, body { margin: 0; padding: 0; }
     </style></head><body>${body}</body></html>`;
     document.body.appendChild(frame);
