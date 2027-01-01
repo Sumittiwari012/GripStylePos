@@ -14,7 +14,7 @@
 .au-selbar label { display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; }
 
 /* ───── manager screens: large, simple touch targets ───── */
-.rk-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-bottom: 1rem; }
+.rk-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: .4rem; margin-bottom: 1rem; }
 .rk-tabs button { min-height: 52px; font: inherit; font-weight: 600; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
 .rk-tabs button.on { background: #16233b; border-color: #16233b; color: #fff; }
 .rk-back { min-height: 44px; margin-bottom: .75rem; font-size: 1.05rem; }
@@ -31,6 +31,11 @@
 .rk-done { margin-top: .75rem; padding: .75rem; border-radius: 8px; background: #e7f6ec; border: 1px solid #9ed0ae; color: #14532d; font-weight: 600; }
 .rk-more { margin: 1rem 0; }
 .rk-more summary { cursor: pointer; padding: .5rem 0; }
+
+@media (min-width: 560px) { .rk-tabs { grid-template-columns: repeat(4, 1fr); } }
+.rk-count { min-width: 2.5rem; align-self: center; text-align: center; font-size: 1.25rem; }
+.rk-total { margin: .75rem 0 .25rem; font-weight: 700; font-size: 1.05rem; }
+.rk-bad { color: #b91c1c; font-weight: 600; }
 
 /* The print sheet lives outside .au, so it uses plain colours. */
 .rack-print-root { display: none; }

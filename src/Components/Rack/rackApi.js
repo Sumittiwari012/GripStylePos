@@ -129,6 +129,8 @@ export const RackApi = {
   moveProduct: (fromRackId, toRackId, barcode, quantity) =>
     rackApi("/MoveProduct", { method: "POST", auth: true, body: { fromRackId, toRackId, barcode, quantity } }),
   moveAll: (fromRackId, toRackId) => rackApi("/MoveAllProducts", { method: "POST", auth: true, body: { fromRackId, toRackId } }),
+  // items: [{ barcode, quantity }]. preview = true only reports what would happen.
+  moveCart: (toRackId, items, preview) => rackApi("/MoveCart", { method: "POST", auth: true, body: { toRackId, items, preview } }),
   findByBarcode: (barcode) => rackApi(`/FindByBarcode?barcode=${enc(barcode)}`, { auth: true }),
 
   // public

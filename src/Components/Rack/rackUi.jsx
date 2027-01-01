@@ -55,6 +55,16 @@ export function RackShell({ title, subtitle, actions, back, admin, children }) {
 
 export const rackPlace = (r) => [r.godown, r.section, r.description].filter(Boolean).join(", ");
 
+// Total shown under a rack's product list.
+export function RackTotal({ items }) {
+  const pieces = items.reduce((n, i) => n + Math.max(i.rackQuantity, 0), 0);
+  return (
+    <p className="rk-total">
+      Total: {items.length} {items.length === 1 ? "product" : "products"}, {qty(pieces)} {pieces === 1 ? "piece" : "pieces"}
+    </p>
+  );
+}
+
 // Products on a rack, all in one list.
 // selectable = tick boxes for moving products (manager only).
 export function StockTable({ items, selectable = false, selected, onToggle, onToggleMany }) {
@@ -129,6 +139,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
           </table>
         </div>
       )}
+      {items.length > 0 && <RackTotal items={items} />}
     </>
   );
 }
