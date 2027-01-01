@@ -7,13 +7,28 @@ import TemplateLibrary, { VoucherCanvas, getSavedTemplates, blankDesign } from "
 import { GlobalStyles } from "../Offers/TemplateLibrary/components/GlobalStyles";
 import { RackApi } from "./rackApi";
 
-const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
+const FLAT = 1, PERCENT = 2, FIXED = 5, COSTPLUS = 6; // offer type ids
 export const rupees = (n) => `₹${Number(n.toFixed(2))}`;
 
 export async function getJson(path) {
   const res = await fetch(`${API_BASE}/api/MOffer${path}`);
   if (!res.ok) throw new Error(`Could not load offers (${res.status}).`);
   return res.json();
+}
+
+const matchesSlot = (product, s) =>
+  s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId;
+
+// Selling price sent by the API for this barcode under a cost plus offer, or null.
+// A barcode that is in any other running offer (BUY or GET) never gets cost plus.
+export function costPlusPrice(product, offer, offers) {
+  const blocked = offers.some(
+    (o) => o.offerTypeId !== COSTPLUS && [...o.buySlots, ...o.getSlots].some((s) => matchesSlot(product, s))
+  );
+  if (blocked || !offer.buySlots.some((s) => matchesSlot(product, s))) return null;
+  const code = String(product.barcode).trim().toLowerCase();
+  const row = (offer.costPlusPrices || []).find((p) => String(p.barcode).trim().toLowerCase() === code);
+  return row ? Number(row.price) : null;
 }
 
 // Lowest price one piece gets from the running offers, or null.
@@ -24,19 +39,27 @@ export function offerFor(product, mrp, offers) {
   for (const o of offers) {
     const matched = o.buySlots.some(
       (s) =>
-        (s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId) &&
-        (o.offerTypeId === FIXED || s.qty === 1) // "buy 2 or more" is not a single-piece price
+        matchesSlot(product, s) &&
+        (o.offerTypeId === FIXED || o.offerTypeId === COSTPLUS || s.qty === 1) // "buy 2 or more" is not a single-piece price
     );
     if (!matched) continue;
     let price = null;
     if (o.offerTypeId === FIXED) price = Number(o.comboPrice);
     else if (o.offerTypeId === PERCENT) price = mrp * (1 - o.discountPercentage / 100);
     else if (o.offerTypeId === FLAT) price = mrp - o.flatAmount;
+    else if (o.offerTypeId === COSTPLUS) price = costPlusPrice(product, o, offers);
     if (price === null) continue;
-    price = Math.round(Math.max(price, 0));
+    // cost plus is kept exact, so the label shows the same price as the bill
+    if (o.offerTypeId !== COSTPLUS) price = Math.round(Math.max(price, 0));
     if (price < mrp && (!best || price < best.price)) best = { price, name: o.name };
   }
   return best;
+}
+
+function safeDimensions(design) {
+  const widthMM = Number(design?.widthMM) > 0 ? Number(design.widthMM) : 50;
+  const heightMM = Number(design?.heightMM) > 0 ? Number(design.heightMM) : 25;
+  return { widthMM, heightMM };
 }
 
 // Used until a template of your own is chosen: 50 x 25 mm
@@ -66,32 +89,54 @@ function defaultDesign() {
 
 // Puts the rack code in the top right corner, unless the template already places {{RackCode}} itself.
 function withRackCode(design, rackCode) {
-  const elements = design.elements || [];
-  if (elements.some((el) => el.type === "text" && el.text.includes("{{RackCode}}"))) return design;
+  const elements = Array.isArray(design.elements) ? design.elements : [];
+  const hasRackTag = elements.some((el) => el.id === "rackTag" || (el.type === "text" && el.text.includes("{{RackCode}}")));
+  if (hasRackTag) return design;
   const fontSize = 11;
-  const width = rackCode.length * fontSize * 0.65; // close estimate of the text width
+  const width = String(rackCode || "").length * fontSize * 0.65;
   const tag = {
     id: "rackTag", type: "text", text: "{{RackCode}}", x: Math.max(195 - width, 5), y: 16, fontSize, fontWeight: 800,
     font: "'Inter', sans-serif", color: "#000000", bgColor: "#FFFFFF", opacity: 1, visible: true,
   };
-  return { ...design, elements: [...elements, tag] }; // last = drawn on top
+  return { ...design, elements: [...elements, tag] };
 }
 
-// Puts one product into the template. A text box with an empty field is hidden completely.
+// Puts one product into the template without hiding multi-token text boxes when a single optional field is blank.
 export function fill(design, values) {
+  const { widthMM, heightMM } = safeDimensions(design);
+  const barcodeValue = String(values.Barcode || "");
   return {
     ...design,
-    qr: { ...design.qr, value: values.Barcode },
+    widthMM,
+    heightMM,
+    qr: { ...design.qr, value: barcodeValue },
+    barcode: design.barcode ? { ...design.barcode, value: barcodeValue } : design.barcode,
+    qrText: design.qrText ? { ...design.qrText, text: barcodeValue } : design.qrText,
     elements: (design.elements || []).map((el) => {
-      if (el.type !== "text") return el;
-      let missing = false;
+      if (el.type !== "text") return { ...el };
+      let replacedAny = false;
+      let filledAny = false;
       const text = el.text.replace(/\{\{(\w+)\}\}/g, (token, key) => {
         const name = key === "CouponName" ? "ProductName" : key;
         if (!(name in values)) return token;
-        if (!values[name]) missing = true;
-        return values[name];
+        replacedAny = true;
+        const val = values[name] == null ? "" : String(values[name]);
+        if (val) filledAny = true;
+        return val;
       });
-      return { ...el, text: shorten(text, el.maxChars), visible: el.visible && !missing };
+      const cleaned = replacedAny
+        ? text
+            .replace(/\b(MRP|Offer)\s*(?=[,·\-/]|$)/gi, "")
+            .replace(/\s*[·•|]\s*(?=\s*[·•|]|$)/g, "")
+            .replace(/\s{2,}/g, " ")
+            .trim()
+        : text;
+      const isEmpty = replacedAny && !filledAny;
+      return {
+        ...el,
+        text: shorten(cleaned, el.maxChars),
+        visible: Boolean(el.visible) && !isEmpty && cleaned.length > 0,
+      };
     }),
   };
 }
@@ -118,21 +163,27 @@ function LabelDialog({ rack, onClose }) {
   const [skipped, setSkipped] = useState(() => new Set());
   const [error, setError] = useState("");
 
-  const loadTemplates = () => getSavedTemplates().then(setTemplates);
+  const loadTemplates = () =>
+    getSavedTemplates()
+      .then((list) => setTemplates(Array.isArray(list) ? list : []))
+      .catch(() => setTemplates([]));
 
   useEffect(() => {
     loadTemplates();
     Promise.all([RackApi.scan(rack.id), getJson("?onlyLive=true"), getJson("/product-memberships")])
       .then(([scan, offers, memberships]) =>
-        setData({ items: scan.items, offers, products: new Map(memberships.map((p) => [p.barcode, p])) })
+        setData({ items: scan.items || [], offers: offers || [], products: new Map((memberships || []).map((p) => [p.barcode, p])) })
       )
       .catch((e) => setError(e.message));
   }, [rack.id]);
 
-  const design = templates.find((t) => t.id === templateId) || defaultDesign();
+  const rawDesign = templates.find((t) => String(t.id) === String(templateId)) || defaultDesign();
+  const design = { ...rawDesign, ...safeDimensions(rawDesign) };
+
   const choose = (id) => {
-    setTemplateId(id);
-    localStorage.setItem("labelTemplate", id);
+    const nextId = String(id || "");
+    setTemplateId(nextId);
+    localStorage.setItem("labelTemplate", nextId);
   };
 
   const rows = (data?.items || []).map((i) => ({
@@ -147,7 +198,7 @@ function LabelDialog({ rack, onClose }) {
       ProductName: r.productName || "",
       Size: r.size || "",
       Colour: r.colour || "",
-      MRP: showMrp ? rupees(Number(r.mrp)) : "",
+      MRP: showMrp && Number.isFinite(Number(r.mrp)) ? rupees(Number(r.mrp)) : "",
       OfferPrice: showOffer && r.offer ? rupees(r.offer.price) : "",
       OfferName: showOffer && r.offer ? r.offer.name : "",
       RackCode: rack.rackCode,
@@ -175,6 +226,8 @@ function LabelDialog({ rack, onClose }) {
       document.body
     );
   }
+
+  const previewDesign = chosen[0] ? labelFor(chosen[0]) : null;
 
   return createPortal(
     <>
@@ -204,9 +257,32 @@ function LabelDialog({ rack, onClose }) {
           {!data && !error && <p className="au-muted">Loading…</p>}
           {data && rows.length === 0 && <p className="au-muted">No products on this rack.</p>}
 
-          {chosen[0] && (
-            <div style={{ width: 300, maxWidth: "100%", aspectRatio: `${design.widthMM} / ${design.heightMM}`, border: "1px solid #ccc", background: "#fff" }}>
-              <VoucherCanvas design={labelFor(chosen[0])} idSuffix="-preview" />
+          {previewDesign && (
+            <div
+              className="label-preview-box"
+              style={{
+                width: 320,
+                maxWidth: "100%",
+                aspectRatio: `${design.widthMM} / ${design.heightMM}`,
+                overflow: "hidden",
+                position: "relative",
+                border: "1px solid #ccc",
+                background: "#fff",
+              }}
+            >
+              <style>{`
+                .label-preview-box > svg,
+                .label-preview-box > div > svg {
+                  display: block;
+                  width: 100%;
+                  height: 100%;
+                }
+              `}</style>
+              <VoucherCanvas
+                key={`${templateId}-${chosen[0].barcode}-${showMrp}-${showOffer}-${rack.rackCode}`}
+                design={previewDesign}
+                idSuffix="-preview"
+              />
             </div>
           )}
 
@@ -232,7 +308,12 @@ function LabelDialog({ rack, onClose }) {
           ))}
 
           <div className="rk-actions">
-            <button type="button" className="au-btn au-btn-primary rk-big" disabled={!labels.length} onClick={() => printLabels(design, labels.map(labelFor), setError)}>
+            <button
+              type="button"
+              className="au-btn au-btn-primary rk-big"
+              disabled={!labels.length}
+              onClick={() => printLabels(design, labels.map(labelFor), setError)}
+            >
               Print {labels.length} label{labels.length === 1 ? "" : "s"}
             </button>
           </div>
@@ -247,6 +328,7 @@ function LabelDialog({ rack, onClose }) {
 function printLabels(design, designs, onError) {
   try {
     onError("");
+    const { widthMM, heightMM } = safeDimensions(design);
     const pages = designs
       .map((d, i) => `<div class="label">${renderToStaticMarkup(<VoucherCanvas design={d} idSuffix={`-print${i}`} />)}</div>`)
       .join("");
@@ -262,9 +344,9 @@ function printLabels(design, designs, onError) {
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Labels</title>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
       <style>
-        @page { size: ${design.widthMM}mm ${design.heightMM}mm; margin: 0; }
+        @page { size: ${widthMM}mm ${heightMM}mm; margin: 0; }
         html, body { margin: 0; padding: 0; }
-        .label { width: ${design.widthMM}mm; height: ${design.heightMM}mm; overflow: hidden; break-after: page; }
+        .label { width: ${widthMM}mm; height: ${heightMM}mm; overflow: hidden; break-after: page; }
         .label:last-child { break-after: auto; }
         .label > svg { display: block; width: 100%; height: 100%; }
       </style></head><body>${pages}</body></html>`;

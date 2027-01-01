@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { getJson, offerFor, rupees } from "./ProductLabels";
+import { costPlusPrice, getJson, offerFor, rupees } from "./ProductLabels";
 import { RackApi } from "./rackApi";
 import Sign, { SIGN_FONT } from "./RackSignArt";
 
-const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
+const FLAT = 1, PERCENT = 2, FIXED = 5, COSTPLUS = 6; // offer type ids
 export const SIZES = [
   { id: "roll", name: "Large label 100 × 150 mm", w: 100, h: 150 },
   { id: "a6", name: "A6", w: 105, h: 148 },
@@ -14,10 +14,12 @@ export const SIZES = [
   { id: "a4", name: "A4", w: 210, h: 297 },
 ];
 
-const matches = (product, offer) =>
-  offer.buySlots.some((s) =>
-    s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId
-  );
+const matches = (product, offer, offers) =>
+  offer.offerTypeId === COSTPLUS
+    ? costPlusPrice(product, offer, offers) !== null
+    : offer.buySlots.some((s) =>
+        s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId
+      );
 
 // The value most items share (more than half of "total"), or undefined.
 function common(values, total) {
@@ -28,7 +30,7 @@ function common(values, total) {
 
 // Headline ideas for the rack, best first. Empty = no offer applies.
 export function headlines(rows, offers) {
-  const covered = rows.filter((r) => offers.some((o) => matches(r.product, o)));
+  const covered = rows.filter((r) => offers.some((o) => matches(r.product, o, offers)));
   if (!covered.length) return [];
   const total = covered.length;
   const deals = covered
@@ -38,7 +40,7 @@ export function headlines(rows, offers) {
   // The same saving or combo on most products, e.g. "Flat 20% off" or "Any 3 for ₹999".
   const shared = common(
     covered.flatMap((r) => {
-      const words = offers.filter((o) => matches(r.product, o)).map((o) => {
+      const words = offers.filter((o) => matches(r.product, o, offers)).map((o) => {
         const need = o.buySlots.reduce((n, s) => n + (s.qty || 0), 0);
         if (o.offerTypeId === PERCENT && need <= 1) return `Flat ${o.discountPercentage}% off`;
         if (o.offerTypeId === FLAT && need <= 1) return `Flat ${rupees(Number(o.flatAmount))} off`;
