@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Card, ErrorBox, Field, Modal, ScanButton } from "../Audit/ui";
 import { parseRackCode, RACK_BASE, RackApi } from "./rackApi";
 import { findRack, RackScanBox } from "./RackScanBox";
+import CameraScanner from "./CameraScanner";
 
 const CART_KEY = "rackMoveCart"; // the cart survives a refresh or a new login
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -25,6 +26,19 @@ export default function ProductMovement({ racks, onMoved }) {
   const [target, setTarget] = useState(null); // rack waiting for confirmation
   const [done, setDone] = useState(null);
   const [error, setError] = useState(null);
+  const [keyboard, setKeyboard] = useState(false); // phones: on-screen keyboard only when asked for
+  const [isPhone] = useState(() => window.matchMedia("(pointer: coarse)").matches);
+  const input = useRef(null);
+
+  // Keep the barcode box focused, ready for a handheld scanner or typing.
+  useEffect(() => {
+    if (!choosing && !target) input.current?.focus({ preventScroll: true });
+  });
+  const refocus = () =>
+    setTimeout(() => {
+      // leave it alone if the person moved to another box
+      if (!document.activeElement?.matches("input, select, textarea")) input.current?.focus({ preventScroll: true });
+    }, 100);
 
   const update = (change) => {
     cartRef.current = change(cartRef.current);
@@ -54,7 +68,7 @@ export default function ProductMovement({ racks, onMoved }) {
 
   const add = (raw) => {
     const code = String(raw).trim();
-    if (!code) return;
+    if (!code || target) return; // ignore scans while the confirmation is open
     setBarcode("");
     setError(null);
     setDone(null);
@@ -67,7 +81,8 @@ export default function ProductMovement({ racks, onMoved }) {
       return setTarget(rack);
     }
     const line = cartRef.current.find((l) => same(l.barcode, code));
-    if (line) return patch(code, { quantity: line.quantity + 1 }); // same barcode again = one more piece
+    // same barcode again = one more piece; the last scanned product is always on top
+    if (line) return update((c) => [{ ...line, quantity: line.quantity + 1 }, ...c.filter((l) => l !== line)]);
     update((c) => [{ barcode: code, quantity: 1, name: "", racks: [] }, ...c]);
     lookUp(code);
   };
@@ -99,11 +114,29 @@ export default function ProductMovement({ racks, onMoved }) {
       {!choosing ? (
         <Card title="Step 1: Scan the products to move">
           <form className="au-form" onSubmit={(e) => { e.preventDefault(); add(barcode); }}>
-            <ScanButton onScan={add} className="au-btn au-btn-primary rk-big">Scan with camera</ScanButton>
+            {isPhone ? (
+              <CameraScanner onScan={add} />
+            ) : (
+              <ScanButton onScan={add} className="au-btn au-btn-primary rk-big">Scan with camera</ScanButton>
+            )}
             <Field label="Or type the barcode">
-              <input className="au-input au-input-big" value={barcode} onChange={(e) => setBarcode(e.target.value)} autoComplete="off" autoFocus />
+              <input
+                ref={input}
+                className="au-input au-input-big"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                onBlur={refocus}
+                inputMode={isPhone && !keyboard ? "none" : "text"}
+                autoComplete="off"
+                autoFocus
+              />
             </Field>
             <button className="au-btn rk-big" disabled={!barcode.trim()}>Add to cart</button>
+            {isPhone && (
+              <button type="button" className="au-btn au-btn-ghost" onClick={() => { setKeyboard(!keyboard); input.current?.blur(); }}>
+                {keyboard ? "Hide keyboard" : "Type with keyboard"}
+              </button>
+            )}
           </form>
           <ErrorBox error={error} />
         </Card>
