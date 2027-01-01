@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Card, ErrorBox, FindBar, Loading, ScanButton, ScanDialog, useLoad, useToast } from "../Audit/ui";
 import { parseRackCode, rackPath, RACK_BASE, RackApi } from "./rackApi";
-import { LocateModal, LocateResult, RackShell, rackPlace, StockTable } from "./rackUi";
+import { LocateResult, RackShell, rackPlace, StockTable, useBarcodeSearch } from "./rackUi";
 
 // ═════════════ /rack/scan : scan anything ═════════════
 // The camera opens at once. One scan does the right thing:
@@ -10,36 +10,31 @@ import { LocateModal, LocateResult, RackShell, rackPlace, StockTable } from "./r
 //   product barcode -> shows its quantity and which rack it is on, then "Scan next"
 export function RackScan() {
   const nav = useNavigate();
-  const [scanning, setScanning] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
+  const found = useBarcodeSearch();
+  const [scanning, setScanning] = useState(!found.code); // coming Back shows the result, not the camera
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState(null);
   const [scope, setScope] = useState("barcode"); // typed entry: "barcode" | "rack"
   const [typed, setTyped] = useState("");
+  const { result } = found;
+  const busy = opening || found.loading;
+  const error = openError || found.error;
 
-  const findBarcode = async (code) => {
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      setResult(await RackApi.locate(code));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
+  const findBarcode = (code) => {
+    setOpenError(null);
+    found.search(code);
   };
 
   const openByCode = async (code) => {
-    setBusy(true);
-    setError(null);
-    setResult(null);
+    setOpening(true);
+    setOpenError(null);
+    found.search("");
     try {
       const r = await RackApi.byCode(code);
       nav(rackPath(r.rackCode));
     } catch (e) {
-      setError(e);
-      setBusy(false);
+      setOpenError(e);
+      setOpening(false);
     }
   };
 
@@ -59,8 +54,8 @@ export function RackScan() {
   };
 
   const next = () => {
-    setResult(null);
-    setError(null);
+    found.search("");
+    setOpenError(null);
     setScanning(true);
   };
 
@@ -108,7 +103,7 @@ export function RackScan() {
 export function RackFind() {
   const nav = useNavigate();
   const [toast, notify] = useToast();
-  const [found, setFound] = useState(null);
+  const found = useBarcodeSearch();
   const [typed, setTyped] = useState("");
 
   const openRack = (text) => {
@@ -124,10 +119,6 @@ export function RackFind() {
     } catch (e) {
       notify(e.message, "err");
     }
-  };
-
-  const locate = async (code) => {
-    try { setFound(await RackApi.locate(code)); } catch (e) { notify(e.message, "err"); }
   };
 
   return (
@@ -154,10 +145,16 @@ export function RackFind() {
 
       <Card title="Find a product">
         <p className="au-muted">Type or scan a product barcode to see which rack it is on.</p>
-        <FindBar onFind={locate} placeholder="Type or scan a barcode" />
+        <FindBar onFind={found.search} placeholder="Type or scan a barcode" />
+        {found.loading && <Loading what="Looking it up…" />}
+        <ErrorBox error={found.error} />
+        {found.result && (
+          <>
+            <h3>{found.result.product.productName}</h3>
+            <LocateResult result={found.result} rackHref={(r) => rackPath(r.rackCode)} />
+          </>
+        )}
       </Card>
-
-      {found && <LocateModal result={found} rackHref={(r) => rackPath(r.rackCode)} onClose={() => setFound(null)} />}
     </RackShell>
   );
 }

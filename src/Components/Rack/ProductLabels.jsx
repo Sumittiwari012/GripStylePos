@@ -8,9 +8,9 @@ import { GlobalStyles } from "../Offers/TemplateLibrary/components/GlobalStyles"
 import { RackApi } from "./rackApi";
 
 const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
-const rupees = (n) => `₹${Number(n.toFixed(2))}`;
+export const rupees = (n) => `₹${Number(n.toFixed(2))}`;
 
-async function getJson(path) {
+export async function getJson(path) {
   const res = await fetch(`${API_BASE}/api/MOffer${path}`);
   if (!res.ok) throw new Error(`Could not load offers (${res.status}).`);
   return res.json();

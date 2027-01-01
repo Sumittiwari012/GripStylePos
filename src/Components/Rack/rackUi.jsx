@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react"; // npm i qrcode.react
 import { qty } from "../Audit/api";
 import { BarcodeInput, Modal, Stat } from "../Audit/ui";
-import { RACK_BASE, rackSession, rackUrl } from "./rackApi";
+import { RACK_BASE, RackApi, rackSession, rackUrl } from "./rackApi";
 import "../Audit/audit.css";
 import "./rack.css";
 
@@ -55,6 +55,34 @@ export function RackShell({ title, subtitle, actions, back, admin, children }) {
 
 export const rackPlace = (r) => [r.godown, r.section, r.description].filter(Boolean).join(", ");
 
+// Product search kept in the address (?q=barcode), so Back from a rack shows the result again.
+export function useBarcodeSearch() {
+  const [params, setParams] = useSearchParams();
+  const code = params.get("q") || "";
+  const [state, setState] = useState({ loading: !!code });
+  const [turn, setTurn] = useState(0); // searching the same barcode again reloads it
+
+  useEffect(() => {
+    if (!code) return setState({});
+    let live = true;
+    setState({ loading: true });
+    RackApi.locate(code)
+      .then((result) => live && setState({ result }))
+      .catch((error) => live && setState({ error }));
+    return () => { live = false; };
+  }, [code, turn]);
+
+  const search = (value) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("q", value);
+    else next.delete("q");
+    setParams(next, { replace: true }); // no extra history entry
+    setTurn((n) => n + 1);
+  };
+
+  return { ...state, code, search };
+}
+
 // Total shown under a rack's product list.
 export function RackTotal({ items }) {
   const pieces = items.reduce((n, i) => n + Math.max(i.rackQuantity, 0), 0);
@@ -92,7 +120,7 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
         <p className="au-muted">No product matches the filter.</p>
       ) : (
         <div className="au-scroll">
-          <table className="au-table au-table-tight">
+          <table className="au-table au-table-tight rk-stock">
             <thead>
               <tr>
                 {selectable && (
@@ -125,14 +153,14 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                       />
                     </td>
                   )}
-                  <td>
+                  <td className="rk-main">
                     <strong>{i.barcode}</strong>
                     <small className="au-block au-muted">{i.productName}</small>
                   </td>
-                  <td>{i.size || "–"}</td>
-                  <td>{i.colour || "–"}</td>
-                  <td className="au-num">{Number(i.mrp).toFixed(2)}</td>
-                  <td className="au-num">{qty(i.rackQuantity)}</td>
+                  <td data-label="Size">{i.size || "–"}</td>
+                  <td data-label="Colour">{i.colour || "–"}</td>
+                  <td className="au-num" data-label="MRP">{Number(i.mrp).toFixed(2)}</td>
+                  <td className="au-num" data-label="On rack">{qty(i.rackQuantity)}</td>
                 </tr>
               ))}
             </tbody>

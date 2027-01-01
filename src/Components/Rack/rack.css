@@ -37,6 +37,31 @@
 .rk-total { margin: .75rem 0 .25rem; font-weight: 700; font-size: 1.05rem; }
 .rk-bad { color: #b91c1c; font-weight: 600; }
 
+/* ───── phones ───── */
+@media (max-width: 560px) {
+  .au .au-main { padding-left: .75rem; padding-right: .75rem; }
+  .au input, .au select, .au textarea { font-size: 16px; } /* stops iPhone zooming in */
+  .au .au-btn { min-height: 44px; }
+  .au .au-banner { flex-wrap: wrap; gap: .6rem; }
+  .rk-actions .au-btn { flex: 1 1 140px; justify-content: center; }
+  .rk-actions select, .au-moverow > * { flex: 1 1 100%; }
+  .rk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .rk-tile { padding: .6rem; min-width: 0; }
+  .rk-product { flex-direction: column; align-items: stretch; }
+  .rk-qty { flex-wrap: nowrap; }
+  .rk-qty .au-btn { flex: 0 0 52px; }
+  .rk-qty .au-btn:last-child { flex: 1; }
+  .au-qr, .au-qr-side { justify-content: center; align-items: center; text-align: center; }
+
+  /* the stock table becomes one block per product, with no sideways scrolling */
+  .au .rk-stock, .au .rk-stock tbody { display: block; width: 100%; min-width: 0; }
+  .au .rk-stock thead { display: none; }
+  .au .rk-stock tr { display: grid; grid-template-columns: 1fr 1fr; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  .au .rk-stock td { display: block; border: 0; padding: .15rem 0; text-align: left; }
+  .au .rk-stock td.rk-main { grid-column: 1 / -1; }
+  .au .rk-stock td[data-label]::before { content: attr(data-label) ": "; opacity: .65; }
+}
+
 /* The print sheet lives outside .au, so it uses plain colours. */
 .rack-print-root { display: none; }
 

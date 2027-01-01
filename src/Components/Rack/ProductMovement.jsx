@@ -130,7 +130,7 @@ export default function ProductMovement({ racks, onMoved }) {
                     </span>
                   )}
                 </div>
-                <div className="rk-actions">
+                <div className="rk-actions rk-qty">
                   <button type="button" className="au-btn" aria-label={`One less ${l.name}`} disabled={l.quantity <= 1} onClick={() => patch(l.barcode, { quantity: l.quantity - 1 })}>−</button>
                   <strong className="rk-count">{l.quantity}</strong>
                   <button type="button" className="au-btn" aria-label={`One more ${l.name}`} onClick={() => patch(l.barcode, { quantity: l.quantity + 1 })}>+</button>

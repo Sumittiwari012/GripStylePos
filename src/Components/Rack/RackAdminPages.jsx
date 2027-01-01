@@ -6,7 +6,8 @@ import { parseRackCode, RACK_BASE, RackApi } from "./rackApi";
 import ProductLabelsButton from "./ProductLabels";
 import ProductMovement from "./ProductMovement";
 import { findRack, RackScanBox } from "./RackScanBox";
-import { LocateModal, RackPrintSheet, RackQr, RackShell, rackPlace, RackTotal } from "./rackUi";
+import OfferSignButton from "./RackOfferSign";
+import { LocateResult, RackPrintSheet, RackQr, RackShell, rackPlace, RackTotal, useBarcodeSearch } from "./rackUi";
 
 const HOME = `${RACK_BASE}/manage`;
 const ALL_RACKS = { to: HOME, label: "All racks" };
@@ -19,7 +20,7 @@ export function RackHome() {
   const tab = params.get("tab") || "racks";
   const rackId = Number(params.get("rack")) || 0;
   const open = (nextTab, id) => {
-    setParams(id ? { tab: nextTab, rack: id } : { tab: nextTab });
+    setParams(id ? { tab: nextTab, rack: id } : { tab: nextTab }, { replace: true });
     reload(); // product counts may have changed
   };
 
@@ -142,6 +143,7 @@ function RacksTab({ racks, onAdd }) {
               <Link className="au-btn" to={`${HOME}/${r.id}`}>Open rack</Link>
               <button className="au-btn au-btn-ghost" onClick={() => setPrinting([r])}>Print label</button>
               <ProductLabelsButton rack={r} />
+              <OfferSignButton rack={r} />
             </div>
           ))}
         </div>
@@ -153,17 +155,19 @@ function RacksTab({ racks, onAdd }) {
 }
 
 function FindTab() {
-  const [toast, notify] = useToast();
-  const [found, setFound] = useState(null);
-  const locate = async (code) => {
-    try { setFound(await RackApi.locate(code)); } catch (e) { notify(e.message, "err"); }
-  };
+  const { result, error, loading, search } = useBarcodeSearch();
   return (
     <Card title="Where is this product?">
-      {toast}
       <p className="au-muted">Scan or type the barcode.</p>
-      <FindBar onFind={locate} placeholder="Barcode" />
-      {found && <LocateModal result={found} rackHref={(r) => `${HOME}/${r.id}`} onClose={() => setFound(null)} />}
+      <FindBar onFind={search} placeholder="Barcode" />
+      {loading && <Loading what="Looking it up…" />}
+      <ErrorBox error={error} />
+      {result && (
+        <>
+          <h3>{result.product.productName}</h3>
+          <LocateResult result={result} rackHref={(r) => `${HOME}/${r.id}`} />
+        </>
+      )}
     </Card>
   );
 }
@@ -421,7 +425,12 @@ export function RackDetail() {
       )}
 
       <Card title="Rack label"><RackQr rack={rack} /></Card>
-      <Card title="Product barcode labels"><ProductLabelsButton rack={rack} /></Card>
+      <Card title="Labels and signs">
+        <div className="rk-actions">
+          <ProductLabelsButton rack={rack} />
+          <OfferSignButton rack={rack} />
+        </div>
+      </Card>
 
       <details className="rk-more">
         <summary>More options</summary>
