@@ -7,7 +7,23 @@ import PercentOffPage from './PercentageDiscount/PercentOffPage'
 import BxgyPage from './BXGYDiscount/BxgyPage'
 import BundlePricePage from './Bundle/BundlePricePage'
 import FixedPricePage from './FixedPricePage/FixedPricePage'
-import CostPlusPage from './CostPlusPage/CostPlusPage'
+
+// Cost Plus needs no page file of its own: it opens the shared OfferTypePage.
+// Vite finds OfferTypePage.jsx wherever it is inside src.
+const offerPage = Object.values(import.meta.glob('/src/**/OfferTypePage.jsx', { eager: true }))[0]
+
+function CostPlusPage({ onBack }) {
+  const config = offerPage?.OFFER_TYPES?.costplus
+  if (!config) {
+    return (
+      <button type="button" onClick={onBack}>
+        Cost Plus needs the updated OfferTypePage.jsx. Go back
+      </button>
+    )
+  }
+  const { OfferTypePage } = offerPage
+  return <OfferTypePage config={config} onBack={onBack} />
+}
 
 // One button per product discount type (matches the offer types in the backend)
 const PRODUCT_DISCOUNTS = [
