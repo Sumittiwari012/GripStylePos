@@ -220,6 +220,7 @@ function ConfirmMove({ rack, cart, onClose, onDone }) {
     if (i.alreadyHere) return "Already on this rack. No change.";
     const parts = i.from.map((f) => `${f.quantity} from ${f.rackCode}`);
     if (i.unassigned > 0) parts.push(`${i.unassigned} not on a rack before`);
+    if (i.physicalQuantity) parts.push(`Mismatch: counted ${i.physicalQuantity}, stock is ${i.stock}. The count will be recorded`);
     return parts.join(", ") || "Will be assigned to this rack";
   };
 

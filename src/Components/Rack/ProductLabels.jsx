@@ -153,7 +153,7 @@ function LabelDialog({ rack, onClose }) {
       RackCode: rack.rackCode,
     });
 
-  const labels = chosen.flatMap((r) => Array(perPiece ? Math.max(r.rackQuantity, 0) : 1).fill(r));
+  const labels = chosen.flatMap((r) => Array(perPiece ? Math.max(r.physicalQuantity ?? r.rackQuantity, 0) : 1).fill(r));
 
   const toggle = (barcode) =>
     setSkipped((prev) => {
@@ -222,7 +222,7 @@ function LabelDialog({ rack, onClose }) {
             <label key={r.barcode} className="rk-product">
               <span>
                 <input type="checkbox" checked={!skipped.has(r.barcode)} onChange={() => toggle(r.barcode)} />{" "}
-                <strong>{r.barcode}</strong> {r.productName} · {Math.max(r.rackQuantity, 0)} on rack
+                <strong>{r.barcode}</strong> {r.productName} · {Math.max(r.physicalQuantity ?? r.rackQuantity, 0)} on rack
               </span>
               <span>
                 MRP {rupees(Number(r.mrp))}

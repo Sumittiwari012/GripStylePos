@@ -160,7 +160,10 @@ export function StockTable({ items, selectable = false, selected, onToggle, onTo
                   <td data-label="Size">{i.size || "–"}</td>
                   <td data-label="Colour">{i.colour || "–"}</td>
                   <td className="au-num" data-label="MRP">{Number(i.mrp).toFixed(2)}</td>
-                  <td className="au-num" data-label="On rack">{qty(i.rackQuantity)}</td>
+                  <td className="au-num" data-label="On rack">
+                    {qty(i.rackQuantity)}
+                    {i.physicalQuantity != null && <small className="au-block rk-bad">Counted {qty(i.physicalQuantity)}</small>}
+                  </td>
                 </tr>
               ))}
             </tbody>

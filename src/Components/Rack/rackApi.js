@@ -133,6 +133,8 @@ export const RackApi = {
   moveCart: (toRackId, items, preview) => rackApi("/MoveCart", { method: "POST", auth: true, body: { toRackId, items, preview } }),
   findByBarcode: (barcode) => rackApi(`/FindByBarcode?barcode=${enc(barcode)}`, { auth: true }),
 
+  mismatches: () => rackApi("/Mismatches", { auth: true }),
+
   // public
   scan: (rackId) => rackApi(`/Scan?rackId=${enc(rackId)}`),
   locate: (barcode) => rackApi(`/Locate?barcode=${enc(barcode)}`),

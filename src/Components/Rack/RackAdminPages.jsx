@@ -151,8 +151,32 @@ function RacksTab({ racks, onAdd }) {
         </div>
       )}
 
+      <Mismatches />
+
       {printing && <RackPrintSheet racks={printing} onDone={() => setPrinting(null)} />}
     </>
+  );
+}
+
+// Every place where the physical count is higher than the system allows.
+function Mismatches() {
+  const { data, error, reload } = useLoad(() => RackApi.mismatches());
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!data?.length) return null;
+  return (
+    <details className="rk-more">
+      <summary className="rk-bad">Stock mismatches ({data.length})</summary>
+      {data.map((m) => (
+        <div key={`${m.rackId}-${m.barcode}`} className="rk-product">
+          <div className="rk-info">
+            <strong>{m.productName || m.barcode}</strong>
+            <span className="au-muted">{m.barcode}</span>
+            <span>Counted {qty(m.physicalQuantity)} · system {qty(m.rackQuantity)} on this rack · total stock {qty(m.stock)}</span>
+          </div>
+          <Link className="au-btn" to={`${HOME}/${m.rackId}`}>Rack {m.rackCode}</Link>
+        </div>
+      ))}
+    </details>
   );
 }
 
@@ -211,12 +235,14 @@ function RackProducts({ rackId, racks, onRackScan }) {
         const had = p.racks.find((x) => x.id === rackId)?.rackQuantity;
         const r = await RackApi.assignProducts(rackId, [{ barcode: p.barcode, quantity }]);
         const now = r.items[0].quantity;
+        const counted = r.items[0].physicalQuantity;
         const left = p.quantity - others.reduce((n, x) => n + Math.max(x.rackQuantity, 0), 0) - now;
         setDone(
           (quantity === undefined && had > 0
             ? `${p.productName} is already on this rack: ${now}. Use “Change quantity” to edit it.`
             : `Added ${p.productName}. ${now} on this rack.`) +
-          (left > 0 ? ` ${left} more can go on another rack.` : "")
+          (left > 0 ? ` ${left} more can go on another rack.` : "") +
+          (counted != null ? ` Mismatch: ${counted} physically counted.` : "")
         );
         view.reload();
       } catch (e) {
@@ -271,6 +297,7 @@ function RackProducts({ rackId, racks, onRackScan }) {
                 <strong>{i.productName}</strong>
                 <span className="au-muted">{[i.barcode, i.size && `Size ${i.size}`, i.colour].filter(Boolean).join(" · ")}</span>
                 <span>On rack: <strong>{qty(i.rackQuantity)}</strong></span>
+                {i.physicalQuantity != null && <span className="rk-bad">Physically counted: {qty(i.physicalQuantity)}</span>}
               </div>
               <div className="rk-actions">
                 <button className="au-btn au-btn-primary" onClick={() => setMoving(i)}>Change rack</button>
@@ -288,8 +315,8 @@ function RackProducts({ rackId, racks, onRackScan }) {
           item={editing}
           rackId={rackId}
           onClose={() => setEditing(null)}
-          onSaved={(n) => {
-            setDone(`${editing.productName}: ${n} on this rack.`);
+          onSaved={(n, counted) => {
+            setDone(`${editing.productName}: ${n} on this rack.` + (counted != null ? ` Mismatch: ${counted} physically counted.` : ""));
             setActErr(null);
             setEditing(null);
             view.reload();
@@ -357,7 +384,7 @@ function ChangeRack({ item, from, racks, onClose, onMoved }) {
 }
 
 function ChangeQuantity({ item, rackId, onClose, onSaved }) {
-  const [count, setCount] = useState(String(item.rackQuantity));
+  const [count, setCount] = useState(String(item.physicalQuantity ?? item.rackQuantity));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -366,7 +393,7 @@ function ChangeQuantity({ item, rackId, onClose, onSaved }) {
     setBusy(true); setErr(null);
     try {
       const r = await RackApi.assignProducts(rackId, [{ barcode: item.barcode, quantity: Number(count) }]);
-      onSaved(r.items[0].quantity);
+      onSaved(r.items[0].quantity, r.items[0].physicalQuantity);
     } catch (x) { setErr(x); setBusy(false); }
   };
 
