@@ -65,9 +65,13 @@ function headlines(rows, offers) {
 // Shrinks everything until the sign fits on its page.
 function fit(sign, size) {
   const body = sign.querySelector(".sign-body");
-  let mm = size.w / 18;
+  let mm = Math.min(size.w, size.h) / 16;
   sign.style.fontSize = `${mm}mm`;
-  while (mm > 1.5 && body.offsetHeight > sign.clientHeight) {
+  // too tall for the page, or a big word or price wider than its column
+  const tooBig = () =>
+    body.offsetHeight > sign.clientHeight ||
+    [...sign.querySelectorAll("[data-fit]")].some((el) => el.scrollWidth > el.clientWidth);
+  while (mm > 1.5 && tooBig()) {
     mm -= 0.2;
     sign.style.fontSize = `${mm}mm`;
   }
@@ -87,6 +91,7 @@ function SignDialog({ rack, onClose }) {
   const [ideas, setIdeas] = useState(null); // null = still loading
   const [error, setError] = useState("");
   const [sizeId, setSizeId] = useState("roll");
+  const [landscape, setLandscape] = useState(false);
   const [typedTitle, setTitle] = useState(null); // null = use the first suggestion
   const [banner, setBanner] = useState("Special discount");
   const [, setFontReady] = useState(false); // redraws the preview once the font arrives
@@ -104,13 +109,14 @@ function SignDialog({ rack, onClose }) {
       .catch((e) => setError(e.message));
   }, [rack.id]);
 
-  const size = SIZES.find((s) => s.id === sizeId);
+  const paper = SIZES.find((s) => s.id === sizeId);
+  const size = landscape ? { ...paper, w: paper.h, h: paper.w } : paper;
   const title = typedTitle ?? ideas?.[0] ?? "";
   const sign = <Sign size={size} banner={banner} headline={title} rackCode={rack.rackCode} />;
   const zoom = 260 / ((size.w * 96) / 25.4); // preview is 260 px wide
 
   useEffect(() => {
-    document.fonts?.load("16px Anton").then(() => setFontReady(true)).catch(() => {});
+    document.fonts?.load("900 16px Poppins").then(() => setFontReady(true)).catch(() => {});
   }, [ideas]);
 
   useEffect(() => {
@@ -124,7 +130,7 @@ function SignDialog({ rack, onClose }) {
     // off screen but full size, so the text can be measured
     frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.w}mm;height:${size.h}mm;border:0`;
     frame.onload = async () => {
-      await frame.contentDocument.fonts.load("16px Anton").catch(() => {}); // measure with the real font
+      await frame.contentDocument.fonts.load("900 16px Poppins").catch(() => {}); // measure with the real font
       frame.contentDocument.querySelectorAll(".sign").forEach((el) => fit(el, size));
       frame.contentWindow.focus();
       frame.contentWindow.print();
@@ -148,6 +154,10 @@ function SignDialog({ rack, onClose }) {
           <input className="au-input" value={title} maxLength={24} onChange={(e) => setTitle(e.target.value)} aria-label="Offer in the circle" placeholder="Offer, e.g. Flat ₹299" />
           <select className="au-input" value={sizeId} onChange={(e) => setSizeId(e.target.value)} aria-label="Sign size">
             {SIZES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select className="au-input" value={landscape ? "landscape" : "portrait"} onChange={(e) => setLandscape(e.target.value === "landscape")} aria-label="Page direction">
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
           </select>
         </div>
         <div className="rk-actions">

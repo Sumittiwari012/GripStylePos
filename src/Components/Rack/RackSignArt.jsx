@@ -1,10 +1,6 @@
-// The printed sale sign: sunburst, banner, "SALE" and one offer circle.
-const RED = "#e8383d", YELLOW = "#ffc414";
-const DISPLAY = "'Anton', Impact, 'Arial Narrow Bold', sans-serif";
-export const SIGN_FONT = "https://fonts.googleapis.com/css2?family=Anton&display=swap";
-
-const point = (deg) => `${50 + 200 * Math.cos((deg * Math.PI) / 180)},${45 + 200 * Math.sin((deg * Math.PI) / 180)}`;
-const RAYS = Array.from({ length: 18 }, (_, i) => `M50,45 L${point(i * 20)} L${point(i * 20 + 10)} Z`).join(" ");
+// The printed sale sign: black on plain white, portrait or landscape.
+const FONT = "'Poppins', 'Montserrat', Arial, sans-serif";
+export const SIGN_FONT = "https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;900&display=swap";
 
 // "Flat ₹299" -> Flat / ₹299, so the number can be printed large.
 function split(text) {
@@ -19,23 +15,26 @@ function split(text) {
 
 export default function Sign({ size, banner, headline, rackCode }) {
   const [top, main, bottom] = split(headline);
+  const wide = size.w > size.h;
+  const small = { fontSize: "1.7em", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" };
   return (
-    <div className="sign" style={{ position: "relative", width: `${size.w}mm`, height: `${size.h}mm`, overflow: "hidden", background: RED, color: "#fff", fontFamily: "Arial, sans-serif", textAlign: "center", lineHeight: 1.1, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
-      <svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }}>
-        <path d={RAYS} fill="#fff" opacity="0.13" />
-      </svg>
-      <div style={{ position: "absolute", right: "4mm", bottom: "3mm", fontFamily: DISPLAY, fontSize: "0.75em" }}>{rackCode}</div>
-      <div className="sign-body" style={{ position: "relative", padding: "1.2em 0.8em 2.2em" }}>
-        {banner && (
-          <div style={{ background: YELLOW, color: RED, fontFamily: DISPLAY, fontSize: "2em", textTransform: "uppercase", padding: "0.15em 0.2em", margin: "0 -0.6em", transform: "rotate(-4deg)" }}>{banner}</div>
-        )}
-        <div style={{ fontFamily: DISPLAY, fontSize: "7.5em", lineHeight: 1.2, textShadow: "0.03em 0.05em 0 rgba(0,0,0,.2)" }}>SALE</div>
-        <div style={{ width: "15.5em", height: "15.5em", margin: "0 auto", borderRadius: "50%", background: YELLOW, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", fontFamily: DISPLAY, textTransform: "uppercase" }}>
-          {top && <div style={{ fontSize: "2.2em" }}>{top}</div>}
-          <div style={{ fontSize: main.length > 7 ? "2.6em" : main.length > 4 ? "4.4em" : "6em", maxWidth: "95%", overflowWrap: "anywhere" }}>{main}</div>
-          {bottom && <div style={{ fontSize: "2.2em" }}>{bottom}</div>}
+    <div className="sign" style={{ position: "relative", boxSizing: "border-box", width: `${size.w}mm`, height: `${size.h}mm`, overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "center", background: "#fff", color: "#000", fontFamily: FONT, textAlign: "center", lineHeight: 1.15 }}>
+      {/* frame */}
+      <div style={{ position: "absolute", left: "3mm", top: "3mm", right: "3mm", bottom: "3mm", border: "0.8mm solid #000" }} />
+      <div className="sign-body" style={{ display: "flex", flexDirection: wide ? "row" : "column", alignItems: "center", justifyContent: "center", padding: "6mm" }}>
+        <div style={{ flex: wide ? "1 1 0" : "none", alignSelf: wide ? "center" : "stretch", minWidth: 0 }}>
+          {banner && <div style={{ fontSize: "1.15em", fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase" }}>{banner}</div>}
+          <div data-fit style={{ fontSize: wide ? "4.4em" : "5.6em", fontWeight: 900, lineHeight: 1.1 }}>SALE</div>
+        </div>
+        {/* divider: a line across in portrait, down the middle in landscape */}
+        <div style={wide ? { alignSelf: "stretch", borderLeft: "0.6mm solid #000", margin: "0 4mm" } : { width: "70%", borderTop: "0.6mm solid #000", margin: "1.2em 0" }} />
+        <div style={{ flex: wide ? "1.15 1 0" : "none", alignSelf: wide ? "center" : "stretch", minWidth: 0 }}>
+          {top && <div style={small}>{top}</div>}
+          <div data-fit style={{ fontSize: main.length > 7 ? "2.4em" : main.length > 4 ? "4.2em" : "5.6em", fontWeight: 900, whiteSpace: "nowrap" }}>{main}</div>
+          {bottom && <div style={small}>{bottom}</div>}
         </div>
       </div>
+      <div style={{ position: "absolute", right: "5mm", bottom: "4.5mm", fontSize: "0.65em", fontWeight: 500 }}>{rackCode}</div>
     </div>
   );
 }
