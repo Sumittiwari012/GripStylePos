@@ -1,0 +1,25 @@
+.cs-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.cs-filters label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; font-size: 0.9em; font-weight: 600; }
+.cs-filters select, .cs-filters input, .cs-filters button {
+  height: 40px; padding: 0 10px; font: inherit; color: inherit;
+  background: #fff; border: 1px solid #aeb7c6; border-radius: 8px;
+}
+.cs-filters button { padding: 0 22px; background: #0b6e6e; border-color: #0b6e6e; color: #fff; font-weight: 600; cursor: pointer; }
+.cs-filters button:disabled { opacity: 0.6; }
+.cs-check { display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; }
+.cs-error { color: #b42318; }
+.cs-total { margin: 16px 0 0; font-size: 1.8em; font-weight: 700; }
+.cs-sub { margin: 0 0 10px; opacity: 0.75; }
+.cs-counters { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 10px; padding: 0; list-style: none; }
+.cs-scroll { overflow-x: auto; }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.cs-table th, .cs-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #d9dee7; }
+.cs-table .cs-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.cs-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.cs-balance { padding: 12px 14px; border: 1px solid #d9dee7; border-radius: 10px; }
+.cs-balance strong { display: block; font-size: 1.6em; font-variant-numeric: tabular-nums; }
+.cs-balance span { display: block; font-size: 0.85em; opacity: 0.75; }
+.cs-heading { margin: 22px 0 10px; font-size: 1em; }
+.cs-filters .cs-reason { flex-grow: 3; }
+.cs-ok { color: #1a7f37; }
