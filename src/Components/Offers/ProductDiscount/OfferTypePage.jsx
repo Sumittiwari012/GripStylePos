@@ -8,7 +8,7 @@ const RACK_API = 'https://gripstyleapi.runasp.net/api/Rack'
 const MAX_SLOTS = 10
 const MAX_GROUP_BARCODES = 500
 
-// Offer type ids match the ones seeded in the backend (1 flat, 2 percent, 3 bxgy, 4 bundle, 5 fixed price)
+// Offer type ids match the ones seeded in the backend (1 flat, 2 percent, 3 bxgy, 4 bundle, 5 fixed price, 6 cost plus)
 export const OFFER_TYPES = {
   flat: {
     typeId: 1,
@@ -55,6 +55,16 @@ export const OFFER_TYPES = {
     hideQty: true,
     base: '#9A6212',
     deep: '#70470C',
+  },
+  costplus: {
+    typeId: 6,
+    title: 'Cost Plus',
+    blurb: 'Sell at purchase price plus a set amount. The rest of the MRP is the discount.',
+    reward: 'costplus',
+    hasGet: false,
+    hideQty: true,
+    base: '#3F6B35',
+    deep: '#2C4C25',
   },
 }
 
@@ -1006,6 +1016,7 @@ function rewardText(o) {
   if (o.offerTypeId === 2) return `${o.discountPercentage}% off`
   if (o.offerTypeId === 4) return `Bundle at ₹${o.comboPrice}`
   if (o.offerTypeId === 5) return `Every item at ₹${o.comboPrice}`
+  if (o.offerTypeId === 6) return `Purchase price + ₹${o.flatAmount}`
   if (o.discountPercentage > 0) return `GET items ${o.discountPercentage}% off`
   if (o.flatAmount > 0) return `GET items ₹${o.flatAmount} off`
   return 'GET items free'
@@ -1225,7 +1236,8 @@ export function OfferTypePage({ config, onBack }) {
   const [buySlots, setBuySlots] = useState([emptySlot()])
   const [getSlots, setGetSlots] = useState([emptySlot()])
 
-  const [amount, setAmount] = useState('') // flat amount, percentage or bundle price
+  const defaultAmount = config.reward === 'costplus' ? '100' : ''
+  const [amount, setAmount] = useState(defaultAmount) // flat amount, percentage, bundle price or cost-plus margin
   const [getMode, setGetMode] = useState('free') // bxgy: free | percent | flat
 
   const [saving, setSaving] = useState(false)
@@ -1282,7 +1294,7 @@ export function OfferTypePage({ config, onBack }) {
     setImmuneToCoupon(false)
     setBuySlots([emptySlot()])
     setGetSlots([emptySlot()])
-    setAmount('')
+    setAmount(defaultAmount)
     setGetMode('free')
   }
 
@@ -1352,6 +1364,9 @@ export function OfferTypePage({ config, onBack }) {
     } else if (config.reward === 'fixed') {
       if (!(value > 0)) return setError('Enter a selling price greater than 0')
       comboPrice = value
+    } else if (config.reward === 'costplus') {
+      if (!(value > 0)) return setError('Enter an amount greater than 0 to keep over the purchase price')
+      flatAmount = value
     } else if (config.reward === 'getReward') {
       if (getMode === 'percent') {
         if (!(value > 0 && value <= 100)) return setError('Percentage must be between 0 and 100')
@@ -1482,6 +1497,8 @@ export function OfferTypePage({ config, onBack }) {
       ? 'Bundle price (₹)'
       : config.reward === 'fixed'
       ? 'Price for each item (₹)'
+      : config.reward === 'costplus'
+      ? 'Amount to keep over the purchase price (₹)'
       : getMode === 'percent'
       ? 'Percentage off the GET items (%)'
       : 'Flat amount off the GET items (₹)'
@@ -1616,6 +1633,12 @@ export function OfferTypePage({ config, onBack }) {
                   onChange={(e) => setAmount(e.target.value)}
                 />
               </label>
+            )}
+
+            {config.reward === 'costplus' && (
+              <p className="of-hint">
+                The price is never raised above the MRP. Barcodes that already have another running offer are skipped.
+              </p>
             )}
           </section>
 
