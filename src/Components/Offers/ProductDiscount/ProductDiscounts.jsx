@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, IndianRupee, Percent, Gift, Package, Tag } from 'lucide-react'
+import { ArrowLeft, IndianRupee, Percent, Gift, Package, Tag, Wallet } from 'lucide-react'
 
 import FlatOffPage from './FlatDiscount/FlatOffPage'
 import PercentOffPage from './PercentageDiscount/PercentOffPage'
 import BxgyPage from './BXGYDiscount/BxgyPage'
 import BundlePricePage from './Bundle/BundlePricePage'
 import FixedPricePage from './FixedPricePage/FixedPricePage'
+import CostPlusPage from './CostPlusPage/CostPlusPage'
 
 // One button per product discount type (matches the offer types in the backend)
 const PRODUCT_DISCOUNTS = [
@@ -50,6 +51,14 @@ const PRODUCT_DISCOUNTS = [
     base: '#9A6212',
     deep: '#70470C',
   },
+  {
+    key: 'costplus',
+    label: 'Cost Plus',
+    sub: 'Purchase price + profit',
+    icon: Wallet,
+    base: '#3F6B35',
+    deep: '#2C4C25',
+  },
 ]
 
 // Each card swaps in its form on this same route (no extra routes needed)
@@ -59,6 +68,7 @@ const PAGES = {
   bxgy: BxgyPage,
   bundle: BundlePricePage,
   fixed: FixedPricePage,
+  costplus: CostPlusPage,
 }
 
 function ProductDiscounts() {
