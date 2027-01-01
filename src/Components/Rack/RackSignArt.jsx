@@ -17,7 +17,7 @@ function split(text) {
   return ["", text, ""];
 }
 
-export default function Sign({ size, banner, headline }) {
+export default function Sign({ size, banner, headline, rackCode }) {
   const [top, main, bottom] = split(headline);
   return (
     <div className="sign" style={{ position: "relative", width: `${size.w}mm`, height: `${size.h}mm`, overflow: "hidden", background: RED, color: "#fff", fontFamily: "Arial, sans-serif", textAlign: "center", lineHeight: 1.1, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
@@ -35,6 +35,7 @@ export default function Sign({ size, banner, headline }) {
           {bottom && <div style={{ fontSize: "2.2em" }}>{bottom}</div>}
         </div>
         <div style={{ fontSize: "0.9em", fontWeight: 700, marginTop: "1.2em" }}>On selected products</div>
+        <div style={{ display: "inline-block", marginTop: "0.5em", background: "#fff", color: "#000", borderRadius: "0.3em", padding: "0.15em 0.7em", fontFamily: DISPLAY, fontSize: "2em", overflowWrap: "anywhere" }}>Rack {rackCode}</div>
       </div>
     </div>
   );

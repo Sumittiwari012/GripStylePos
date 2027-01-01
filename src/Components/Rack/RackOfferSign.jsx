@@ -106,7 +106,7 @@ function SignDialog({ rack, onClose }) {
 
   const size = SIZES.find((s) => s.id === sizeId);
   const title = typedTitle ?? ideas?.[0] ?? "";
-  const sign = <Sign size={size} banner={banner} headline={title} />;
+  const sign = <Sign size={size} banner={banner} headline={title} rackCode={rack.rackCode} />;
   const zoom = 260 / ((size.w * 96) / 25.4); // preview is 260 px wide
 
   useEffect(() => {
