@@ -7,7 +7,7 @@ import { RackApi } from "./rackApi";
 import Sign, { SIGN_FONT } from "./RackSignArt";
 
 const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
-const SIZES = [
+export const SIZES = [
   { id: "roll", name: "Large label 100 × 150 mm", w: 100, h: 150 },
   { id: "a6", name: "A6", w: 105, h: 148 },
   { id: "a5", name: "A5", w: 148, h: 210 },
@@ -27,7 +27,7 @@ function common(values, total) {
 }
 
 // Headline ideas for the rack, best first. Empty = no offer applies.
-function headlines(rows, offers) {
+export function headlines(rows, offers) {
   const covered = rows.filter((r) => offers.some((o) => matches(r.product, o)));
   if (!covered.length) return [];
   const total = covered.length;
@@ -63,7 +63,7 @@ function headlines(rows, offers) {
 }
 
 // Shrinks everything until the sign fits on its page.
-function fit(sign, size) {
+export function fit(sign, size) {
   const body = sign.querySelector(".sign-body");
   let mm = Math.min(size.w, size.h) / 16;
   sign.style.fontSize = `${mm}mm`;

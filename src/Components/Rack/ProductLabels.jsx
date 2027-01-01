@@ -78,7 +78,7 @@ function withRackCode(design, rackCode) {
 }
 
 // Puts one product into the template. A text box with an empty field is hidden completely.
-function fill(design, values) {
+export function fill(design, values) {
   return {
     ...design,
     qr: { ...design.qr, value: values.Barcode },
@@ -207,6 +207,14 @@ function LabelDialog({ rack, onClose }) {
           {chosen[0] && (
             <div style={{ width: 300, maxWidth: "100%", aspectRatio: `${design.widthMM} / ${design.heightMM}`, border: "1px solid #ccc", background: "#fff" }}>
               <VoucherCanvas design={labelFor(chosen[0])} idSuffix="-preview" />
+            </div>
+          )}
+
+          {rows.length > 0 && (
+            <div className="rk-actions">
+              <button type="button" className="au-btn" onClick={() => setSkipped(new Set())}>Select all</button>
+              <button type="button" className="au-btn" onClick={() => setSkipped(new Set(rows.map((r) => r.barcode)))}>Unselect all</button>
+              <span className="au-muted">{chosen.length} of {rows.length} products selected</span>
             </div>
           )}
 

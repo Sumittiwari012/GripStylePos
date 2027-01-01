@@ -7,6 +7,7 @@ import ProductLabelsButton from "./ProductLabels";
 import ProductMovement from "./ProductMovement";
 import { findRack, RackScanBox } from "./RackScanBox";
 import OfferSignButton from "./RackOfferSign";
+import OfferSignBatchButton from "./RackSignBatch";
 import { LocateResult, RackPrintSheet, RackQr, RackShell, rackPlace, RackTotal, useBarcodeSearch } from "./rackUi";
 
 const HOME = `${RACK_BASE}/manage`;
@@ -106,6 +107,7 @@ function RacksTab({ racks, onAdd }) {
       <div className="rk-actions">
         <button className="au-btn au-btn-primary rk-big" onClick={() => setShow(!show)}>{show ? "Cancel" : "+ Make a new rack"}</button>
         {racks.length > 0 && <button className="au-btn rk-big" onClick={() => setPrinting(racks)}>Print all labels</button>}
+        {racks.length > 0 && <OfferSignBatchButton racks={racks} />}
       </div>
 
       {show && (
