@@ -24,7 +24,8 @@ export default function Sign({ size, banner, headline, rackCode }) {
       <svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }}>
         <path d={RAYS} fill="#fff" opacity="0.13" />
       </svg>
-      <div className="sign-body" style={{ position: "relative", padding: "1.2em 0.8em" }}>
+      <div style={{ position: "absolute", right: "4mm", bottom: "3mm", fontFamily: DISPLAY, fontSize: "0.75em" }}>{rackCode}</div>
+      <div className="sign-body" style={{ position: "relative", padding: "1.2em 0.8em 2.2em" }}>
         {banner && (
           <div style={{ background: YELLOW, color: RED, fontFamily: DISPLAY, fontSize: "2em", textTransform: "uppercase", padding: "0.15em 0.2em", margin: "0 -0.6em", transform: "rotate(-4deg)" }}>{banner}</div>
         )}
@@ -34,7 +35,6 @@ export default function Sign({ size, banner, headline, rackCode }) {
           <div style={{ fontSize: main.length > 7 ? "2.6em" : main.length > 4 ? "4.4em" : "6em", maxWidth: "95%", overflowWrap: "anywhere" }}>{main}</div>
           {bottom && <div style={{ fontSize: "2.2em" }}>{bottom}</div>}
         </div>
-        <div style={{ display: "inline-block", marginTop: "2em", background: "#fff", color: "#000", borderRadius: "0.3em", padding: "0.15em 0.6em", fontFamily: DISPLAY, fontSize: "1.1em", overflowWrap: "anywhere" }}>Rack {rackCode}</div>
       </div>
     </div>
   );
