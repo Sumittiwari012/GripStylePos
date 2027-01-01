@@ -34,8 +34,7 @@ export default function Sign({ size, banner, headline, rackCode }) {
           <div style={{ fontSize: main.length > 7 ? "2.6em" : main.length > 4 ? "4.4em" : "6em", maxWidth: "95%", overflowWrap: "anywhere" }}>{main}</div>
           {bottom && <div style={{ fontSize: "2.2em" }}>{bottom}</div>}
         </div>
-        <div style={{ fontSize: "0.9em", fontWeight: 700, marginTop: "1.2em" }}>On selected products</div>
-        <div style={{ display: "inline-block", marginTop: "0.5em", background: "#fff", color: "#000", borderRadius: "0.3em", padding: "0.15em 0.7em", fontFamily: DISPLAY, fontSize: "2em", overflowWrap: "anywhere" }}>Rack {rackCode}</div>
+        <div style={{ display: "inline-block", marginTop: "0.9em", background: "#fff", color: "#000", borderRadius: "0.3em", padding: "0.15em 0.7em", fontFamily: DISPLAY, fontSize: "2em", overflowWrap: "anywhere" }}>Rack {rackCode}</div>
       </div>
     </div>
   );
