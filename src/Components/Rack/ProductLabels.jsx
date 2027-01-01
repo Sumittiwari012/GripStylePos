@@ -18,7 +18,7 @@ export async function getJson(path) {
 
 // Lowest price one piece gets from the running offers, or null.
 // Bundle and Buy X Get Y have no single-piece price, so they are skipped.
-function offerFor(product, mrp, offers) {
+export function offerFor(product, mrp, offers) {
   if (!product) return null;
   let best = null;
   for (const o of offers) {

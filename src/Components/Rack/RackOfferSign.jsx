@@ -1,8 +1,8 @@
-// A large "offers on this rack" sign: every running offer that applies to something on the rack.
+// A large "offers on this rack" sign, worded from the prices customers actually get.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { getJson, rupees } from "./ProductLabels";
+import { getJson, offerFor, rupees } from "./ProductLabels";
 import { RackApi } from "./rackApi";
 
 const FLAT = 1, PERCENT = 2, FIXED = 5; // offer type ids
@@ -18,14 +18,44 @@ const matches = (product, offer) =>
     s.isGroup ? product.groupIds.includes(s.tempGroupId) : s.subCategoryId === product.subCategoryId
   );
 
-function describe(o) {
+const range = (prices) => {
+  if (!prices.length) return "";
+  const low = Math.min(...prices), high = Math.max(...prices);
+  return low === high ? rupees(low) : `${rupees(low)} to ${rupees(high)}`;
+};
+
+// Words one offer from the rack products it applies to. The offer's name is never printed.
+// big = "" means we cannot word it from its data, so the manager types it.
+function describe(o, mrps) {
   const need = o.buySlots.reduce((n, s) => n + (s.qty || 0), 0);
-  const note = need > 1 ? `When you buy ${need}` : "";
-  if (o.offerTypeId === PERCENT) return { big: `${o.discountPercentage}% OFF`, small: o.name, note };
-  if (o.offerTypeId === FLAT) return { big: `${rupees(Number(o.flatAmount))} OFF`, small: o.name, note };
-  // Same meaning as the barcode labels: a fixed offer is a price per piece.
-  if (o.offerTypeId === FIXED) return { big: `At ${rupees(Number(o.comboPrice))}`, small: o.name, note: "" };
-  return { big: o.name, small: "", note: "" }; // bundle, buy X get Y: the name says it
+  const buy = need > 1 ? `When you buy ${need}` : "";
+  const each = (priceOf) => range(mrps.map((m) => Math.round(Math.max(priceOf(m), 0))));
+
+  // A fixed offer is a price per piece, the same meaning as on the barcode labels.
+  if (o.offerTypeId === FIXED) return { big: `At ${rupees(Number(o.comboPrice))}`, small: "", note: "" };
+
+  if (o.offerTypeId === PERCENT || o.offerTypeId === FLAT) {
+    const percent = o.offerTypeId === PERCENT;
+    const off = percent ? `${o.discountPercentage}% OFF` : `${rupees(Number(o.flatAmount))} OFF`;
+    if (buy) return { big: off, small: buy, note: "" };
+    const price = each((m) => (percent ? m * (1 - o.discountPercentage / 100) : m - o.flatAmount));
+    return { big: price, small: off, note: "" };
+  }
+
+  if (Number(o.comboPrice) > 0 && need > 1) return { big: `Any ${need} for ${rupees(Number(o.comboPrice))}`, small: "", note: "" };
+  return { big: "", small: "", note: buy };
+}
+
+// Headline ideas from the best single-piece offer price of each product.
+function headlines(deals) {
+  if (!deals.length) return ["Offers"];
+  const prices = deals.map((d) => d.price);
+  const low = rupees(Math.min(...prices));
+  const most = Math.max(...deals.map((d) => Math.floor((1 - d.price / d.mrp) * 100)));
+  const ideas = [`${low} onwards`];
+  if (new Set(prices).size > 1) ideas.push(range(prices));
+  if (most > 0) ideas.push(`Up to ${most}% off`);
+  return ideas;
 }
 
 function Sign({ size, title, rackCode, offers }) {
@@ -68,7 +98,9 @@ function SignDialog({ rack, onClose }) {
   const [offers, setOffers] = useState(null);
   const [error, setError] = useState("");
   const [sizeId, setSizeId] = useState("roll");
-  const [title, setTitle] = useState("Offers");
+  const [typedTitle, setTitle] = useState(null); // null = use the first suggestion
+  const [ideas, setIdeas] = useState(["Offers"]);
+  const [edits, setEdits] = useState({}); // offer key -> wording typed by the manager
   const [skipped, setSkipped] = useState(() => new Set());
   const preview = useRef(null);
 
@@ -76,11 +108,28 @@ function SignDialog({ rack, onClose }) {
     Promise.all([RackApi.scan(rack.id), getJson("?onlyLive=true"), getJson("/product-memberships")])
       .then(([scan, live, memberships]) => {
         const byBarcode = new Map(memberships.map((p) => [p.barcode, p]));
-        const products = scan.items.map((i) => byBarcode.get(i.barcode)).filter(Boolean);
+        const rows = scan.items
+          .map((i) => ({ product: byBarcode.get(i.barcode), mrp: Number(i.mrp) }))
+          .filter((r) => r.product);
+
+        const deals = rows
+          .map((r) => ({ mrp: r.mrp, price: offerFor(r.product, r.mrp, live)?.price }))
+          .filter((d) => d.price !== undefined);
+        setIdeas(headlines(deals));
+
+        const seen = new Set(); // two offers that read the same are printed once
         setOffers(
           live
-            .map((o, n) => ({ ...describe(o), key: o.id ?? n, count: products.filter((p) => matches(p, o)).length }))
-            .filter((o) => o.count > 0)
+            .map((o, n) => {
+              const mrps = rows.filter((r) => matches(r.product, o)).map((r) => r.mrp);
+              return { ...describe(o, mrps), key: o.id ?? n, count: mrps.length };
+            })
+            .filter((o) => {
+              if (!o.count) return false;
+              if (!o.big) return true;
+              const text = `${o.big}|${o.small}|${o.note}`;
+              return !seen.has(text) && !!seen.add(text);
+            })
             .sort((a, b) => b.count - a.count) // offers covering the most products come first
         );
       })
@@ -88,7 +137,11 @@ function SignDialog({ rack, onClose }) {
   }, [rack.id]);
 
   const size = SIZES.find((s) => s.id === sizeId);
-  const chosen = (offers || []).filter((o) => !skipped.has(o.key));
+  const title = typedTitle ?? ideas[0];
+  const chosen = (offers || [])
+    .filter((o) => !skipped.has(o.key))
+    .map((o) => ({ ...o, big: (edits[o.key] ?? o.big).trim() }))
+    .filter((o) => o.big);
   const pages = [];
   for (let i = 0; i < chosen.length; i += size.perPage) pages.push(chosen.slice(i, i + size.perPage));
   const sign = (list) => <Sign size={size} title={title} rackCode={rack.rackCode} offers={list} />;
@@ -137,18 +190,33 @@ function SignDialog({ rack, onClose }) {
           </select>
         </div>
 
+        <div className="rk-actions">
+          {ideas.map((idea) => (
+            <button key={idea} type="button" className={title === idea ? "au-btn au-btn-primary" : "au-btn"} onClick={() => setTitle(idea)}>
+              {idea}
+            </button>
+          ))}
+        </div>
+
         {error && <div className="au-banner au-banner-warn">{error}</div>}
         {!offers && !error && <p className="au-muted">Loading…</p>}
         {offers?.length === 0 && <p className="au-muted">No running offer applies to the products on this rack.</p>}
 
         {offers?.map((o) => (
-          <label key={o.key} className="rk-product">
-            <span>
+          <div key={o.key} className="rk-product">
+            <label>
               <input type="checkbox" checked={!skipped.has(o.key)} onChange={() => toggle(o.key)} />{" "}
-              <strong>{o.big}</strong> {o.small}
-            </span>
-            <span className="au-muted">{o.count} {o.count === 1 ? "product" : "products"} on this rack</span>
-          </label>
+              {[o.small, o.note].filter(Boolean).join(", ")} <span className="au-muted">({o.count} {o.count === 1 ? "product" : "products"})</span>
+            </label>
+            <input
+              className="au-input"
+              value={edits[o.key] ?? o.big}
+              maxLength={40}
+              placeholder="Type the wording, e.g. Buy 2 Get 1"
+              aria-label="Wording on the sign"
+              onChange={(e) => setEdits({ ...edits, [o.key]: e.target.value })}
+            />
+          </div>
         ))}
 
         <div ref={preview} className="rk-actions">
