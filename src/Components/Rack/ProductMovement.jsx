@@ -7,6 +7,7 @@ import { findRack, RackScanBox } from "./RackScanBox";
 import CameraScanner from "./CameraScanner";
 
 const CART_KEY = "rackMoveCart"; // the cart survives a refresh or a new login
+const CAMERA_KEY = "rackKeepCameraOn"; // off unless this device opted in
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 const loadCart = () => {
@@ -29,6 +30,11 @@ export default function ProductMovement({ racks, onMoved }) {
   const [keyboard, setKeyboard] = useState(false); // phones: on-screen keyboard only when asked for
   const [isPhone] = useState(() => window.matchMedia("(pointer: coarse)").matches);
   const input = useRef(null);
+  const [keepCamera, setKeepCamera] = useState(() => localStorage.getItem(CAMERA_KEY) === "1");
+  const toggleCamera = (on) => {
+    localStorage.setItem(CAMERA_KEY, on ? "1" : "0");
+    setKeepCamera(on);
+  };
 
   // Keep the barcode box focused, ready for a handheld scanner or typing.
   useEffect(() => {
@@ -114,10 +120,17 @@ export default function ProductMovement({ racks, onMoved }) {
       {!choosing ? (
         <Card title="Step 1: Scan the products to move">
           <form className="au-form" onSubmit={(e) => { e.preventDefault(); add(barcode); }}>
-            {isPhone ? (
+            {isPhone && keepCamera ? (
               <CameraScanner onScan={add} />
             ) : (
               <ScanButton onScan={add} className="au-btn au-btn-primary rk-big">Scan with camera</ScanButton>
+            )}
+            {isPhone && (
+              <div className="au-selbar">
+                <label>
+                  <input type="checkbox" checked={keepCamera} onChange={(e) => toggleCamera(e.target.checked)} /> Keep camera on
+                </label>
+              </div>
             )}
             <Field label="Or type the barcode">
               <input
