@@ -2,7 +2,7 @@
 // Pure helpers. Nothing here may ever block billing: the safe* wrappers
 // fall back to plain cart lines if anything goes wrong.
 
-const FLAT = 1, PERCENT = 2, BXGY = 3, BUNDLE = 4, FIXED = 5;
+const FLAT = 1, PERCENT = 2, BXGY = 3, BUNDLE = 4, FIXED = 5, COSTPLUS = 6;
 
 // How the discount is spread across units: 'highest' | 'equal' | 'proportional'
 const SPLIT_MODE = { [FLAT]: 'highest', [PERCENT]: 'highest', [BUNDLE]: 'equal' };
@@ -126,8 +126,46 @@ const tryFixed = (offer, pool) => {
   return { offer, buyUnits, getUnits: [], disc, discount };
 };
 
-const tryOffer = (offer, pool) => {
+// Cost plus: the API sends the selling price (purchase price + profit) for each barcode
+// in offer.costPlusPrices. The rest of the MRP is the discount.
+const barcodeOf = (item) => String(item.barcode ?? item.Barcode ?? '').trim().toLowerCase();
+
+const costPlusPrice = (offer, item) => {
+  const code = barcodeOf(item);
+  const row = (offer.costPlusPrices ?? []).find((p) => String(p.barcode).trim().toLowerCase() === code);
+  return Number(row?.price) || 0; // 0 = no price known, so no discount
+};
+
+const matchesSlot = (item, s) => {
+  const sc = item.subCategoryId ?? item.SubCategoryId;
+  return s.isGroup ? (item.groupIds ?? []).includes(s.tempGroupId) : sc != null && s.subCategoryId === sc;
+};
+
+// A barcode that is in any other live offer (BUY or GET) never gets cost plus
+const hasOtherOffer = (item, liveOffers) =>
+  liveOffers.some(
+    (o) =>
+      o.offerTypeId !== COSTPLUS &&
+      [...(o.buySlots ?? []), ...(o.getSlots ?? [])].some((s) => matchesSlot(item, s))
+  );
+
+const tryCostPlus = (offer, pool, offers) => {
+  const eligible = new Set((offer.buySlots ?? []).flatMap((s) => free(pool, slotKey(s))));
+  const disc = new Map();
+  eligible.forEach((u) => {
+    const target = costPlusPrice(offer, u.item);
+    // a price is never raised
+    if (target > 0 && u.price > target && !hasOtherOffer(u.item, offers)) disc.set(u, u.price - target);
+  });
+  if (!disc.size) return null;
+
+  const discount = [...disc.values()].reduce((t, d) => t + d, 0);
+  return { offer, buyUnits: [...disc.keys()], getUnits: [], disc, discount };
+};
+
+const tryOffer = (offer, pool, offers) => {
   if (offer.offerTypeId === FIXED) return tryFixed(offer, pool);
+  if (offer.offerTypeId === COSTPLUS) return tryCostPlus(offer, pool, offers);
 
   const buy = takeSlots(offer.buySlots, pool, 'desc');
   if (buy.missing.length) return null;
@@ -164,7 +202,7 @@ const fmtMissing = (missing) =>
 const buildReminders = (offers, pool) => {
   const reminders = [];
   offers.forEach((o) => {
-    if (o.offerTypeId === FIXED) return; // applies to single pieces, nothing to add
+    if (o.offerTypeId === FIXED || o.offerTypeId === COSTPLUS) return; // single pieces, nothing to add
     const slots = [...(o.buySlots ?? []), ...(o.getSlots ?? [])];
     if (!slots.some((s) => free(pool, slotKey(s)).length > 0)) return;
 
@@ -206,7 +244,7 @@ export const evaluateOffers = (cart, allOffers) => {
   for (let guard = 0; guard < 200; guard++) {
     let best = null;
     offers.forEach((o) => {
-      const app = tryOffer(o, pool);
+      const app = tryOffer(o, pool, offers);
       if (app && app.discount > 0 && (!best || app.discount > best.discount)) best = app;
     });
     if (!best) break;
@@ -244,6 +282,7 @@ export const buildBillLines = (cart, offers) => {
         price: Math.max(gross - off, 0) / qty,
         offerId: app.offer.id,
         offerName: app.offer.name,
+        offerTypeId: app.offer.offerTypeId,
         immuneToCoupon: app.offer.immuneToCoupon === true,
       });
     });
@@ -286,6 +325,7 @@ export const safeEvaluate = (cart, offers) => {
 //  immuneToCoupon = true  -> coupon STACKS on the offer price
 //  immuneToCoupon = false -> regular path: reprice from MRP, offer discount dropped
 //  plain line             -> regular path
+//  cost plus line         -> coupon is NOT applied, so the profit is always kept
 export const applyCoupon = (lines, coupon) => {
   if (!coupon) return { lines, overriddenOfferIds: [] };
 
@@ -297,10 +337,12 @@ export const applyCoupon = (lines, coupon) => {
     return l.offerId != null && l.immuneToCoupon === true ? l.price : mrp;
   };
 
-  const totalBase = lines.reduce((s, l) => s + baseOf(l) * l.quantity, 0);
+  const isCostPlus = (l) => l.offerId != null && l.offerTypeId === COSTPLUS;
+  const totalBase = lines.reduce((s, l) => (isCostPlus(l) ? s : s + baseOf(l) * l.quantity), 0);
   const overridden = new Set();
 
   const out = lines.map((l) => {
+    if (isCostPlus(l)) return { ...l, couponOff: 0 };
     const base = baseOf(l);
     let off = 0; // per unit
     if (pct > 0) off = base * (pct / 100);
@@ -321,9 +363,11 @@ export const offersForProduct = (product, offers) => {
   const sc = product.subCategoryId ?? product.SubCategoryId;
   const groupIds = product.groupIds ?? [];
   if (sc == null && groupIds.length === 0) return [];
-  return liveOnly(offers).filter((o) =>
-    [...(o.buySlots ?? []), ...(o.getSlots ?? [])].some((s) =>
-      s.isGroup ? groupIds.includes(s.tempGroupId) : sc != null && s.subCategoryId === sc
-    )
+  const live = liveOnly(offers);
+  const blocked = hasOtherOffer(product, live);
+  return live.filter(
+    (o) =>
+      [...(o.buySlots ?? []), ...(o.getSlots ?? [])].some((s) => matchesSlot(product, s)) &&
+      (o.offerTypeId !== COSTPLUS || (!blocked && costPlusPrice(o, product) > 0))
   );
 };
