@@ -19,10 +19,12 @@ const hasOfferBox = (design) => (design.elements || []).some((el) => el.type ===
 
 // One sheet of paper. A sign that is wider than it is tall is turned to fit upright paper,
 // so the whole batch prints on one paper size.
+// On A4 the plain landscape sign is not turned: it goes across the top half of the sheet.
 function Page({ paper, design, template, banner, headline, rackCode }) {
-  const wide = design ? design.widthMM > design.heightMM : template === "landscape";
+  const topHalf = !design && template === "landscape" && paper.id === "a4";
+  const wide = !topHalf && (design ? design.widthMM > design.heightMM : template === "landscape");
   const w = wide ? paper.h : paper.w;
-  const h = wide ? paper.w : paper.h;
+  const h = topHalf ? 148 : wide ? paper.w : paper.h; // 148 mm = A5 landscape
   const turn = wide ? { transform: `translate(${paper.w}mm, 0) rotate(90deg)`, transformOrigin: "0 0" } : null;
   return (
     <div className="page" style={{ width: `${paper.w}mm`, height: `${paper.h}mm`, overflow: "hidden", position: "relative", background: "#fff" }}>
@@ -48,6 +50,9 @@ function Page({ paper, design, template, banner, headline, rackCode }) {
 }
 
 const ART_CSS = ".art svg { display: block; width: 100%; height: 100%; }";
+
+// fit each sign to its own size, which on the top half of A4 is smaller than the paper
+const fitSign = (el) => fit(el, { w: parseFloat(el.style.width), h: parseFloat(el.style.height) });
 
 export default function OfferSignBatchButton({ racks }) {
   const [open, setOpen] = useState(false);
@@ -125,7 +130,7 @@ function BatchDialog({ racks, onClose }) {
   }, [rows === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    list.current?.querySelectorAll(".sign").forEach((el) => fit(el, paper));
+    list.current?.querySelectorAll(".sign").forEach(fitSign);
   });
 
   const options = (
@@ -151,7 +156,7 @@ function BatchDialog({ racks, onClose }) {
     frame.onload = async () => {
       await frame.contentDocument.fonts.load("900 16px Poppins").catch(() => {});
       await frame.contentDocument.fonts.ready;
-      frame.contentDocument.querySelectorAll(".sign").forEach((el) => fit(el, paper));
+      frame.contentDocument.querySelectorAll(".sign").forEach(fitSign);
       frame.contentWindow.focus();
       frame.contentWindow.print();
     };
