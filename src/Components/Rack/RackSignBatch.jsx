@@ -19,15 +19,15 @@ const hasOfferBox = (design) => (design.elements || []).some((el) => el.type ===
 
 // One sheet of paper. A sign that is wider than it is tall is turned to fit upright paper,
 // so the whole batch prints on one paper size.
-// On A4 the plain landscape sign is not turned: it goes across the top half of the sheet.
-function Page({ paper, design, template, banner, headline, rackCode }) {
-  const topHalf = !design && template === "landscape" && paper.id === "a4";
+// A plain landscape sign on A4 or A5 is not turned: it goes across the top half of an upright A4 sheet.
+function Page({ paper, sheet, design, template, banner, headline, rackCode }) {
+  const topHalf = !design && template === "landscape" && (paper.id === "a4" || paper.id === "a5");
   const wide = !topHalf && (design ? design.widthMM > design.heightMM : template === "landscape");
-  const w = wide ? paper.h : paper.w;
-  const h = topHalf ? 148 : wide ? paper.w : paper.h; // 148 mm = A5 landscape
+  const w = topHalf ? 210 : wide ? paper.h : paper.w; // 210 x 148 mm = A5 landscape
+  const h = topHalf ? 148 : wide ? paper.w : paper.h;
   const turn = wide ? { transform: `translate(${paper.w}mm, 0) rotate(90deg)`, transformOrigin: "0 0" } : null;
   return (
-    <div className="page" style={{ width: `${paper.w}mm`, height: `${paper.h}mm`, overflow: "hidden", position: "relative", background: "#fff" }}>
+    <div className="page" style={{ width: `${sheet.w}mm`, height: `${sheet.h}mm`, overflow: "hidden", position: "relative", background: "#fff" }}>
       <div style={{ position: "absolute", left: 0, top: 0, width: `${w}mm`, height: `${h}mm`, ...turn }}>
         {design ? (
           <div className="art" style={{ width: "100%", height: "100%" }}>
@@ -121,8 +121,12 @@ function BatchDialog({ racks, onClose }) {
   // only racks on screen are printed
   const chosen = shown.filter((r) => r.on && r.headline.trim());
 
+  // A5 landscape signs are printed on A4, so then the whole batch uses A4 sheets
+  const onA4 = paperId === "a5" && chosen.some((r) => templateOf(r) === "landscape");
+  const sheet = onA4 ? SIZES.find((s) => s.id === "a4") : paper;
+
   const page = (row) => (
-    <Page paper={paper} design={designOf(row.template)} template={templateOf(row)} banner={banner} headline={row.headline} rackCode={row.rack.rackCode} />
+    <Page paper={paper} sheet={sheet} design={designOf(row.template)} template={templateOf(row)} banner={banner} headline={row.headline} rackCode={row.rack.rackCode} />
   );
 
   useEffect(() => {
@@ -152,7 +156,7 @@ function BatchDialog({ racks, onClose }) {
     document.getElementById("sign-print-frame")?.remove();
     const frame = document.createElement("iframe");
     frame.id = "sign-print-frame";
-    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper.w}mm;height:${paper.h}mm;border:0`;
+    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${sheet.w}mm;height:${sheet.h}mm;border:0`;
     frame.onload = async () => {
       await frame.contentDocument.fonts.load("900 16px Poppins").catch(() => {});
       await frame.contentDocument.fonts.ready;
@@ -161,7 +165,7 @@ function BatchDialog({ racks, onClose }) {
       frame.contentWindow.print();
     };
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Offer signs</title>${links}<style>
-      @page { size: ${paper.w}mm ${paper.h}mm; margin: 0; }
+      @page { size: ${sheet.w}mm ${sheet.h}mm; margin: 0; }
       html, body { margin: 0; padding: 0; }
       .page { break-after: page; contain: strict; } .page:last-child { break-after: auto; }
       ${ART_CSS}
@@ -169,7 +173,7 @@ function BatchDialog({ racks, onClose }) {
     document.body.appendChild(frame);
   };
 
-  const zoom = 90 / ((paper.w * 96) / 25.4); // thumbnails are 90 px wide
+  const zoom = 90 / ((sheet.w * 96) / 25.4); // thumbnails are 90 px wide
 
   return createPortal(
     <>
@@ -237,7 +241,7 @@ function BatchDialog({ racks, onClose }) {
                   )}
                 </div>
                 {row.headline.trim() && (
-                  <div style={{ width: 90, height: (90 * paper.h) / paper.w, border: "1px solid #ccc", overflow: "hidden", flex: "none" }}>
+                  <div style={{ width: 90, height: (90 * sheet.h) / sheet.w, border: "1px solid #ccc", overflow: "hidden", flex: "none" }}>
                     <div style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>{page(row)}</div>
                   </div>
                 )}
