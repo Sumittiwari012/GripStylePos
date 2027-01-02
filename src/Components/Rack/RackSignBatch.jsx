@@ -10,7 +10,7 @@ import { RackApi, rackUrl } from "./rackApi";
 import Sign, { SIGN_FONT } from "./RackSignArt";
 
 const SAVED_KEY = "rackSignTemplates"; // { rackId: template id }, remembered on this device
-const BUILT_IN = [["portrait", "Built-in, portrait"], ["landscape", "Built-in, landscape"]];
+const BUILT_IN = [["portrait", "Plain, portrait"], ["landscape", "Plain, landscape"]];
 
 const remembered = () => {
   try { return JSON.parse(localStorage.getItem(SAVED_KEY)) || {}; } catch { return {}; }
@@ -150,7 +150,6 @@ function BatchDialog({ racks, onClose }) {
     frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper.w}mm;height:${paper.h}mm;border:0`;
     frame.onload = async () => {
       await frame.contentDocument.fonts.load("900 16px Poppins").catch(() => {});
-      await frame.contentDocument.fonts.load("16px Anton", "SALE₹").catch(() => {}); // A5 colour sign
       await frame.contentDocument.fonts.ready;
       frame.contentDocument.querySelectorAll(".sign").forEach((el) => fit(el, paper));
       frame.contentWindow.focus();

@@ -1,6 +1,6 @@
-// The printed sale sign, portrait or landscape: colour on A5, black on white for the other sizes.
+// The printed sale sign: black on plain white, portrait or landscape.
 const FONT = "'Poppins', 'Montserrat', Arial, sans-serif";
-export const SIGN_FONT = "https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@500;700;900&display=swap";
+export const SIGN_FONT = "https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;900&display=swap";
 
 // "Flat ₹299" -> Flat / ₹299, so the number can be printed large.
 function split(text) {
@@ -13,65 +13,7 @@ function split(text) {
   return ["", text, ""];
 }
 
-// A5 colour sign. Drawn as one SVG, so it scales exactly and needs no fit().
-const RED = "#e8383d", YELLOW = "#ffc414";
-const TALL_FONT = "'Anton', 'Oswald', Impact, sans-serif";
-
-// Largest size up to "max" at which the text stays inside "width" (Anton letters are about half as wide as tall)
-const sizeFor = (text, max, width) => Math.min(max, width / (Math.max(text.length, 1) * 0.52));
-
-function ColourSign({ size, banner, headline, rackCode }) {
-  const [top, main, bottom] = split(headline).map((t) => t.toUpperCase());
-  const wide = size.w > size.h;
-  // positions for upright and sideways paper; both viewBoxes have the A5 shape
-  const p = wide
-    ? { box: [0, -12, 567, 401], mid: 283.5, burst: [150, 190], ribbon: "0,28 567,-2 567,50 0,80", ribbonY: 40, tilt: -3, sale: [150, 245], circle: [415, 225, 135], pill: [150, 300] }
-    : { box: [-11, 0, 400, 567.6], mid: 189, burst: [189, 185], ribbon: "-11,34 389,5 389,52 -11,81", ribbonY: 43, tilt: -4.1, sale: [189, 192], circle: [189, 341, 128], pill: [189, 499] };
-  const [bx, by] = p.burst;
-  const [cx, cy, r] = p.circle;
-  const point = (deg) => `${bx + 900 * Math.cos((deg * Math.PI) / 180)},${by + 900 * Math.sin((deg * Math.PI) / 180)}`;
-  // baselines inside the circle depend on which of the small words there are
-  const y = top && bottom ? [-55, 40, 88] : top ? [-40, 62, 0] : bottom ? [0, 30, 82] : [0, 38, 0];
-  const rackText = `Rack ${rackCode}`;
-  const pillW = Math.max(170, rackText.length * 17 + 36);
-  const word = { fill: "#fff", textAnchor: "middle", fontFamily: TALL_FONT };
-
-  return (
-    <svg className="sign-colour" xmlns="http://www.w3.org/2000/svg" viewBox={p.box.join(" ")} style={{ display: "block", width: `${size.w}mm`, height: `${size.h}mm`, background: RED, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
-      <rect x={p.box[0]} y={p.box[1]} width={p.box[2]} height={p.box[3]} fill={RED} />
-      {Array.from({ length: 18 }, (_, i) => (
-        <polygon key={i} points={`${bx},${by} ${point(i * 20)} ${point(i * 20 + 10)}`} fill="#fff" opacity="0.12" />
-      ))}
-
-      <polygon points={p.ribbon} fill={YELLOW} />
-      {banner && (
-        <text x={p.mid} y={p.ribbonY} transform={`rotate(${p.tilt} ${p.mid} ${p.ribbonY})`} dominantBaseline="central" {...word} fill={RED} fontSize={sizeFor(banner, 38, 350)}>
-          {banner.toUpperCase()}
-        </text>
-      )}
-
-      {[[4, "#000", 0.18], [0, "#fff", 1]].map(([shift, fill, opacity]) => (
-        <text key={shift} x={p.sale[0] + shift} y={p.sale[1] + shift} {...word} fill={fill} opacity={opacity} fontSize="134" textLength="216" lengthAdjust="spacingAndGlyphs">SALE</text>
-      ))}
-
-      <circle cx={cx} cy={cy} r={r} fill={YELLOW} />
-      {top && <text x={cx} y={cy + y[0]} {...word} fontSize={sizeFor(top, 42, r * 1.6)}>{top}</text>}
-      <text x={cx} y={cy + y[1]} {...word} fontSize={sizeFor(main, top && bottom ? 96 : 112, r * 1.75)}>{main}</text>
-      {bottom && <text x={cx} y={cy + y[2]} {...word} fontSize={sizeFor(bottom, 42, r * 1.5)}>{bottom}</text>}
-
-      <rect x={p.pill[0] - pillW / 2} y={p.pill[1]} width={pillW} height="46" rx="10" fill="#fff" />
-      <text x={p.pill[0]} y={p.pill[1] + 24} dominantBaseline="central" {...word} fill="#111" fontSize="32">{rackText}</text>
-    </svg>
-  );
-}
-
-const isA5 = (size) => Math.min(size.w, size.h) === 148 && Math.max(size.w, size.h) === 210;
-
-export default function Sign(props) {
-  return isA5(props.size) ? <ColourSign {...props} /> : <PlainSign {...props} />;
-}
-
-function PlainSign({ size, banner, headline, rackCode }) {
+export default function Sign({ size, banner, headline, rackCode }) {
   const [top, main, bottom] = split(headline);
   const wide = size.w > size.h;
   const small = { fontSize: "1.7em", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" };

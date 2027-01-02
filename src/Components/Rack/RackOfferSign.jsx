@@ -133,7 +133,6 @@ function SignDialog({ rack, onClose }) {
     frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.w}mm;height:${size.h}mm;border:0`;
     frame.onload = async () => {
       await frame.contentDocument.fonts.load("900 16px Poppins").catch(() => {}); // measure with the real font
-      await frame.contentDocument.fonts.load("16px Anton", "SALE₹").catch(() => {}); // A5 colour sign
       frame.contentDocument.querySelectorAll(".sign").forEach((el) => fit(el, size));
       frame.contentWindow.focus();
       frame.contentWindow.print();
