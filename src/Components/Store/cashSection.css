@@ -23,3 +23,5 @@
 .cs-heading { margin: 22px 0 10px; font-size: 1em; }
 .cs-filters .cs-reason { flex-grow: 3; }
 .cs-ok { color: #1a7f37; }
+.cs-day { min-height: 36px; padding: 0; font: inherit; color: #0b6e6e; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.cs-picked { background: #f1f8f7; }

@@ -6,10 +6,14 @@ import "./cashSection.css";
 // Available balance (all dates) = cash collected - cash taken out.
 const money = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const when = (d) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-const today = () => {
+const daysAgo = (n) => {
   const d = new Date();
+  d.setDate(d.getDate() - n);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+const today = () => daysAgo(0);
+const dayOf = (x) => x.createdDate.slice(0, 10); // the same calendar date the server filters on
+const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 const isCash = (p) => p.paymentMethod?.trim().toUpperCase() === "CASH";
 const sum = (list, key) => list.reduce((n, x) => n + Number(x[key]), 0);
 
@@ -28,10 +32,11 @@ export default function CashSection() {
 
   // history search
   const [counterId, setCounterId] = useState("");
-  const [from, setFrom] = useState(today);
+  const [from, setFrom] = useState(() => daysAgo(6)); // last 7 days
   const [to, setTo] = useState(today);
   const [cashOnly, setCashOnly] = useState(true);
   const [result, setResult] = useState(null); // { payments, cashOuts }
+  const [day, setDay] = useState(""); // "" = list every day in the range
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -55,6 +60,7 @@ export default function CashSection() {
     setBusy(true);
     setError("");
     setResult(null);
+    setDay("");
     try {
       const query = `from=${from}&to=${to}${counterId ? `&counterId=${counterId}` : ""}`;
       const [payments, cashOuts] = await Promise.all([
@@ -110,8 +116,22 @@ export default function CashSection() {
 
   const options = counters.map((c) => <option key={c} value={c}>Counter {c}</option>);
   const available = balances?.find((b) => String(b.counterId) === outCounter)?.availableBalance;
-  const shown = (result?.payments ?? []).filter((p) => !cashOnly || isCash(p));
-  const cashOuts = result?.cashOuts ?? [];
+  const allPayments = result?.payments ?? [];
+  const allCashOuts = result?.cashOuts ?? [];
+
+  // one row per date that has a cash sale or a cash out, newest first
+  const days = [...new Set([...allPayments.filter(isCash), ...allCashOuts].map(dayOf))]
+    .sort()
+    .reverse()
+    .map((date) => {
+      const collected = sum(allPayments.filter((p) => isCash(p) && dayOf(p) === date), "amountPaid");
+      const takenOut = sum(allCashOuts.filter((c) => dayOf(c) === date), "amount");
+      return { date, collected, takenOut };
+    });
+
+  const inDay = (x) => !day || dayOf(x) === day;
+  const shown = allPayments.filter((p) => (!cashOnly || isCash(p)) && inDay(p));
+  const cashOuts = allCashOuts.filter(inDay);
 
   return (
     <section className="sp-card" aria-labelledby="cs-title">
@@ -180,6 +200,44 @@ export default function CashSection() {
 
       {result && (
         <>
+          <h3 className="cs-heading">Day-wise cash</h3>
+          {days.length === 0 ? (
+            <p>No cash was collected or taken out on these dates.</p>
+          ) : (
+            <div className="cs-scroll">
+              <table className="cs-table">
+                <thead>
+                  <tr><th>Date</th><th className="cs-num">Collected</th><th className="cs-num">Taken out</th><th className="cs-num">Difference</th></tr>
+                </thead>
+                <tbody>
+                  {days.map((d) => (
+                    <tr key={d.date} className={day === d.date ? "cs-picked" : undefined}>
+                      <td>
+                        <button type="button" className="cs-day" aria-pressed={day === d.date} onClick={() => setDay(day === d.date ? "" : d.date)}>
+                          {dayName(d.date)}
+                        </button>
+                      </td>
+                      <td className="cs-num">{money(d.collected)}</td>
+                      <td className="cs-num">{money(d.takenOut)}</td>
+                      <td className="cs-num">{money(d.collected - d.takenOut)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th>Total</th>
+                    <th className="cs-num">{money(sum(days, "collected"))}</th>
+                    <th className="cs-num">{money(sum(days, "takenOut"))}</th>
+                    <th className="cs-num">{money(sum(days, "collected") - sum(days, "takenOut"))}</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+          {day && (
+            <p>Showing entries for {dayName(day)} only. <button type="button" className="cs-day" onClick={() => setDay("")}>Show all days</button></p>
+          )}
+
           <h3 className="cs-heading">Cash taken out: {money(sum(cashOuts, "amount"))}</h3>
           {cashOuts.length === 0 ? (
             <p>No cash was taken out on these dates.</p>
