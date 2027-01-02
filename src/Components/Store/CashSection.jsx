@@ -14,6 +14,19 @@ const daysAgo = (n) => {
 const today = () => daysAgo(0);
 const dayOf = (x) => x.createdDate.slice(0, 10); // the same calendar date the server filters on
 const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+// Reasons offered when taking cash out. "Other" opens a box to type one.
+const REASONS = [
+  "Office expense",
+  "Tea and snacks",
+  "Transport",
+  "Salary advance",
+  "Supplier payment",
+  "Bank deposit",
+  "Repair and maintenance",
+  "Electricity and other bills",
+  "Owner withdrawal",
+  "Other",
+];
 const isCash = (p) => p.paymentMethod?.trim().toUpperCase() === "CASH";
 const sum = (list, key) => list.reduce((n, x) => n + Number(x[key]), 0);
 
@@ -33,6 +46,7 @@ export default function CashSection() {
   const [outCounter, setOutCounter] = useState("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [otherReason, setOtherReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
@@ -113,18 +127,20 @@ export default function CashSection() {
     e.preventDefault();
     setSaveError("");
     setNotice("");
-    if (!reason.trim()) return setSaveError("Enter a reason.");
+    const finalReason = reason === "Other" ? otherReason.trim() : reason;
+    if (!finalReason) return setSaveError("Enter a reason.");
 
     setSaving(true);
     try {
       await postJson("/api/Cash/CashOut", {
         counterId: Number(outCounter),
         amount: Number(amount),
-        reason: reason.trim(),
+        reason: finalReason,
       });
       setNotice(`${money(amount)} taken out of counter ${outCounter}.`);
       setAmount("");
       setReason("");
+      setOtherReason("");
       await loadBalances();
       if (period) await loadPeriod(period.from, period.to);
       if (result) await fetchHistory();
@@ -228,8 +244,16 @@ export default function CashSection() {
             value={amount} required onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label className="cs-reason">Reason
-          <input type="text" maxLength={250} value={reason} required onChange={(e) => setReason(e.target.value)} />
+          <select value={reason} required onChange={(e) => setReason(e.target.value)}>
+            <option value="">Select</option>
+            {REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
         </label>
+        {reason === "Other" && (
+          <label className="cs-reason">Type the reason
+            <input type="text" maxLength={250} value={otherReason} required autoFocus onChange={(e) => setOtherReason(e.target.value)} />
+          </label>
+        )}
         <button type="submit" disabled={saving}>{saving ? "Saving…" : "Take out"}</button>
       </form>
       {saveError && <p className="cs-error" role="alert">{saveError}</p>}
