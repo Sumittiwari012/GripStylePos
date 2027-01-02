@@ -22,6 +22,13 @@ export default function CashSection() {
   const [balances, setBalances] = useState(null);
   const [balanceError, setBalanceError] = useState("");
 
+  // date filter for the counter cards; period = null means all dates
+  const [cardFrom, setCardFrom] = useState(today);
+  const [cardTo, setCardTo] = useState(today);
+  const [period, setPeriod] = useState(null); // { from, to, payments, cashOuts }
+  const [periodBusy, setPeriodBusy] = useState(false);
+  const [periodError, setPeriodError] = useState("");
+
   // cash out form
   const [outCounter, setOutCounter] = useState("");
   const [amount, setAmount] = useState("");
@@ -55,6 +62,28 @@ export default function CashSection() {
   useEffect(() => {
     loadBalances();
   }, [loadBalances]);
+
+  const loadPeriod = async (start, end) => {
+    setPeriodBusy(true);
+    setPeriodError("");
+    setPeriod(null); // never show the old dates' figures as the new ones
+    try {
+      const [payments, cashOuts] = await Promise.all([
+        getJson(`/api/Cash/Payments?from=${start}&to=${end}`),
+        getJson(`/api/Cash/CashOuts?from=${start}&to=${end}`),
+      ]);
+      setPeriod({ from: start, to: end, payments, cashOuts });
+    } catch (err) {
+      setPeriodError(err.message);
+    } finally {
+      setPeriodBusy(false);
+    }
+  };
+
+  const showPeriod = (e) => {
+    e.preventDefault();
+    loadPeriod(cardFrom, cardTo);
+  };
 
   const fetchHistory = async () => {
     setBusy(true);
@@ -97,6 +126,7 @@ export default function CashSection() {
       setAmount("");
       setReason("");
       await loadBalances();
+      if (period) await loadPeriod(period.from, period.to);
       if (result) await fetchHistory();
     } catch (err) {
       // TypeError = the connection failed, so the entry may or may not have been saved
@@ -142,17 +172,47 @@ export default function CashSection() {
           {balanceError} <button type="button" onClick={loadBalances}>Try again</button>
         </p>
       )}
+      <form className="cs-filters" onSubmit={showPeriod}>
+        <label>From
+          <input type="date" value={cardFrom} max={cardTo} required disabled={periodBusy} onChange={(e) => { setCardFrom(e.target.value); setPeriod(null); }} />
+        </label>
+        <label>To
+          <input type="date" value={cardTo} min={cardFrom} required disabled={periodBusy} onChange={(e) => { setCardTo(e.target.value); setPeriod(null); }} />
+        </label>
+        <button type="submit" disabled={periodBusy}>{periodBusy ? "Loading…" : "Filter"}</button>
+        {period && <button type="button" onClick={() => setPeriod(null)}>All dates</button>}
+      </form>
+      {periodError && <p className="cs-error" role="alert">{periodError}</p>}
+
       {balances && (
-        <div className="cs-balances">
-          {balances.map((b) => (
-            <div key={b.counterId} className="cs-balance">
-              Counter {b.counterId}
-              <strong>{money(b.availableBalance)}</strong>
-              <span>{money(b.cashCollected)} collected</span>
-              <span>{money(b.cashTakenOut)} taken out</span>
-            </div>
-          ))}
-        </div>
+        <>
+          <p className="cs-sub">
+            {!period
+              ? "Showing all dates"
+              : period.from === period.to
+                ? `Showing ${dayName(period.from)}`
+                : `Showing ${dayName(period.from)} to ${dayName(period.to)}`}
+          </p>
+          <div className="cs-balances">
+            {balances.map((b) => {
+              const collected = period
+                ? sum(period.payments.filter((p) => p.counterId === b.counterId && isCash(p)), "amountPaid")
+                : b.cashCollected;
+              const takenOut = period
+                ? sum(period.cashOuts.filter((c) => c.counterId === b.counterId), "amount")
+                : b.cashTakenOut;
+              return (
+                <div key={b.counterId} className="cs-balance">
+                  Counter {b.counterId}
+                  <strong>{money(collected - takenOut)}</strong>
+                  <span>{money(collected)} collected</span>
+                  <span>{money(takenOut)} taken out</span>
+                  {period && <span>{money(b.availableBalance)} available now</span>}
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <h3 className="cs-heading">Take cash out</h3>
