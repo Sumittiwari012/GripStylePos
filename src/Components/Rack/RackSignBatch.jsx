@@ -158,7 +158,7 @@ function BatchDialog({ racks, onClose }) {
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Offer signs</title>${links}<style>
       @page { size: ${paper.w}mm ${paper.h}mm; margin: 0; }
       html, body { margin: 0; padding: 0; }
-      .page { break-after: page; } .page:last-child { break-after: auto; }
+      .page { break-after: page; contain: strict; } .page:last-child { break-after: auto; }
       ${ART_CSS}
     </style></head><body>${chosen.map((r) => renderToStaticMarkup(page(r))).join("")}</body></html>`;
     document.body.appendChild(frame);
