@@ -35,11 +35,12 @@ export default function CashSection() {
   const [balances, setBalances] = useState(null);
   const [balanceError, setBalanceError] = useState("");
 
-  // date filter for the counter cards; period = null means all dates
+  // date filter for the counter cards, today by default
   const [cardFrom, setCardFrom] = useState(today);
   const [cardTo, setCardTo] = useState(today);
+  const [allDates, setAllDates] = useState(false);
   const [period, setPeriod] = useState(null); // { from, to, payments, cashOuts }
-  const [periodBusy, setPeriodBusy] = useState(false);
+  const [version, setVersion] = useState(0); // bumped to reload the dates after a cash out
   const [periodError, setPeriodError] = useState("");
 
   // cash out form
@@ -77,26 +78,29 @@ export default function CashSection() {
     loadBalances();
   }, [loadBalances]);
 
-  const loadPeriod = async (start, end) => {
-    setPeriodBusy(true);
-    setPeriodError("");
+  useEffect(() => {
     setPeriod(null); // never show the old dates' figures as the new ones
-    try {
-      const [payments, cashOuts] = await Promise.all([
-        getJson(`/api/Cash/Payments?from=${start}&to=${end}`),
-        getJson(`/api/Cash/CashOuts?from=${start}&to=${end}`),
-      ]);
-      setPeriod({ from: start, to: end, payments, cashOuts });
-    } catch (err) {
-      setPeriodError(err.message);
-    } finally {
-      setPeriodBusy(false);
-    }
+    setPeriodError("");
+    if (allDates || !cardFrom || !cardTo || cardFrom > cardTo) return;
+    const ctrl = new AbortController(); // drops the answer for dates that were changed meanwhile
+    Promise.all([
+      getJson(`/api/Cash/Payments?from=${cardFrom}&to=${cardTo}`, ctrl.signal),
+      getJson(`/api/Cash/CashOuts?from=${cardFrom}&to=${cardTo}`, ctrl.signal),
+    ])
+      .then(([payments, cashOuts]) => setPeriod({ from: cardFrom, to: cardTo, payments, cashOuts }))
+      .catch((err) => err.name !== "AbortError" && setPeriodError(err.message));
+    return () => ctrl.abort();
+  }, [cardFrom, cardTo, allDates, version]);
+
+  const pickDate = (set) => (e) => {
+    set(e.target.value);
+    setAllDates(false);
   };
 
-  const showPeriod = (e) => {
-    e.preventDefault();
-    loadPeriod(cardFrom, cardTo);
+  const showToday = () => {
+    setCardFrom(today());
+    setCardTo(today());
+    setAllDates(false);
   };
 
   const fetchHistory = async () => {
@@ -142,7 +146,7 @@ export default function CashSection() {
       setReason("");
       setOtherReason("");
       await loadBalances();
-      if (period) await loadPeriod(period.from, period.to);
+      setVersion((v) => v + 1);
       if (result) await fetchHistory();
     } catch (err) {
       // TypeError = the connection failed, so the entry may or may not have been saved
@@ -188,22 +192,27 @@ export default function CashSection() {
           {balanceError} <button type="button" onClick={loadBalances}>Try again</button>
         </p>
       )}
-      <form className="cs-filters" onSubmit={showPeriod}>
+      <div className="cs-filters">
         <label>From
-          <input type="date" value={cardFrom} max={cardTo} required disabled={periodBusy} onChange={(e) => { setCardFrom(e.target.value); setPeriod(null); }} />
+          <input type="date" value={cardFrom} max={cardTo} onChange={pickDate(setCardFrom)} />
         </label>
         <label>To
-          <input type="date" value={cardTo} min={cardFrom} required disabled={periodBusy} onChange={(e) => { setCardTo(e.target.value); setPeriod(null); }} />
+          <input type="date" value={cardTo} min={cardFrom} onChange={pickDate(setCardTo)} />
         </label>
-        <button type="submit" disabled={periodBusy}>{periodBusy ? "Loading…" : "Filter"}</button>
-        {period && <button type="button" onClick={() => setPeriod(null)}>All dates</button>}
-      </form>
+        {allDates
+          ? <button type="button" onClick={showToday}>Today</button>
+          : <button type="button" onClick={() => setAllDates(true)}>All dates</button>}
+      </div>
+      {!allDates && (!cardFrom || !cardTo || cardFrom > cardTo) && (
+        <p className="cs-error" role="alert">Choose a From date that is not after the To date.</p>
+      )}
+      {!allDates && !period && !periodError && cardFrom && cardTo && cardFrom <= cardTo && <p className="cs-sub">Loading…</p>}
       {periodError && <p className="cs-error" role="alert">{periodError}</p>}
 
-      {balances && (
+      {balances && (allDates || period) && (
         <>
           <p className="cs-sub">
-            {!period
+            {allDates
               ? "Showing all dates"
               : period.from === period.to
                 ? `Showing ${dayName(period.from)}`
@@ -211,10 +220,10 @@ export default function CashSection() {
           </p>
           <div className="cs-balances">
             {balances.map((b) => {
-              const collected = period
+              const collected = !allDates
                 ? sum(period.payments.filter((p) => p.counterId === b.counterId && isCash(p)), "amountPaid")
                 : b.cashCollected;
-              const takenOut = period
+              const takenOut = !allDates
                 ? sum(period.cashOuts.filter((c) => c.counterId === b.counterId), "amount")
                 : b.cashTakenOut;
               return (
@@ -223,7 +232,7 @@ export default function CashSection() {
                   <strong>{money(collected - takenOut)}</strong>
                   <span>{money(collected)} collected</span>
                   <span>{money(takenOut)} taken out</span>
-                  {period && <span>{money(b.availableBalance)} available now</span>}
+                  {!allDates && <span>{money(b.availableBalance)} available now</span>}
                 </div>
               );
             })}
