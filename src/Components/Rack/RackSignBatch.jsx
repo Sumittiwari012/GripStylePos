@@ -65,6 +65,7 @@ function BatchDialog({ racks, onClose }) {
   const [paperId, setPaperId] = useState("roll");
   const [banner, setBanner] = useState("Special discount");
   const [error, setError] = useState("");
+  const [onlyPrintable, setOnlyPrintable] = useState(true);
   const [, setFontReady] = useState(false);
   const list = useRef(null);
   const paper = SIZES.find((s) => s.id === paperId);
@@ -108,8 +109,12 @@ function BatchDialog({ racks, onClose }) {
       localStorage.setItem(SAVED_KEY, JSON.stringify({ ...remembered(), ...Object.fromEntries(ids.map((id) => [id, values.template])) }));
     }
   };
-  const allIds = (rows || []).map((r) => r.rack.id);
-  const chosen = (rows || []).filter((r) => r.on && r.headline.trim());
+  // read from the racks prop, so a list that was just saved is picked up when it reloads
+  const printable = new Set(racks.filter((r) => r.isSignPrintable).map((r) => r.id));
+  const shown = (rows || []).filter((r) => !onlyPrintable || printable.has(r.rack.id));
+  const shownIds = shown.map((r) => r.rack.id);
+  // only racks on screen are printed
+  const chosen = shown.filter((r) => r.on && r.headline.trim());
 
   const page = (row) => (
     <Page paper={paper} design={designOf(row.template)} template={templateOf(row)} banner={banner} headline={row.headline} rackCode={row.rack.rackCode} />
@@ -176,22 +181,31 @@ function BatchDialog({ racks, onClose }) {
             <select className="au-input" value={paperId} onChange={(e) => setPaperId(e.target.value)} aria-label="Paper size">
               {SIZES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <select className="au-input" value="" onChange={(e) => e.target.value && change(allIds, { template: e.target.value })} aria-label="Use one template for every rack">
-              <option value="">Use one template for every rack…</option>
+            <select className="au-input" value="" onChange={(e) => e.target.value && change(shownIds, { template: e.target.value })} aria-label="Use one template for every rack shown">
+              <option value="">Use one template for every rack shown…</option>
               {options}
             </select>
           </div>
 
           <div className="rk-actions">
-            <button type="button" className="au-btn" onClick={() => change(allIds, { on: true })}>Select all</button>
-            <button type="button" className="au-btn" onClick={() => change(allIds, { on: false })}>Unselect all</button>
+            <button type="button" className="au-btn" onClick={() => change(shownIds, { on: true })}>Select all</button>
+            <button type="button" className="au-btn" onClick={() => change(shownIds, { on: false })}>Unselect all</button>
+          </div>
+          <div className="au-selbar">
+            <label>
+              <input type="checkbox" checked={onlyPrintable} onChange={(e) => setOnlyPrintable(e.target.checked)} /> Only printable racks ({printable.size})
+            </label>
           </div>
 
           {error && <div className="au-banner au-banner-warn">{error}</div>}
           {!rows && !error && <p className="au-muted">Loading racks…</p>}
 
+          {rows && onlyPrintable && !shown.length && (
+            <p className="au-muted">No printable racks. Add them with “Printable racks”, or untick the filter to see all racks.</p>
+          )}
+
           <div ref={list}>
-            {rows?.map((row) => (
+            {shown.map((row) => (
               <div key={row.rack.id} className="rk-signrow">
                 <div className="rk-info">
                   <label>

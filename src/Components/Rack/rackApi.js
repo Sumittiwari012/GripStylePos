@@ -123,6 +123,8 @@ export const RackApi = {
     });
   },
   deleteRack: (rackId) => rackApi(`/DeleteRack?rackId=${rackId}`, { method: "DELETE", auth: true }),
+  // printable = true adds the racks to the offer sign list, false removes them.
+  setSignPrintable: (rackIds, printable) => rackApi("/SignPrintable", { method: "POST", auth: true, body: { rackIds, printable } }),
   // items: [{ barcode, quantity, remove }]. No quantity = all unassigned stock, remove: true = take off the rack.
   assignProducts: (rackId, items) => rackApi("/AssignProducts", { method: "POST", auth: true, body: { rackId, items } }),
   // No quantity = move everything of this barcode.

@@ -8,6 +8,7 @@ import ProductMovement from "./ProductMovement";
 import { findRack, RackScanBox } from "./RackScanBox";
 import OfferSignButton from "./RackOfferSign";
 import OfferSignBatchButton from "./RackSignBatch";
+import PrintableRacksButton from "./RackPrintable";
 import { LocateResult, RackPrintSheet, RackQr, RackShell, rackPlace, RackTotal, useBarcodeSearch } from "./rackUi";
 
 const HOME = `${RACK_BASE}/manage`;
@@ -42,7 +43,7 @@ export function RackHome() {
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? <Loading /> : (
         <>
-          {tab === "racks" && <RacksTab racks={racks} onAdd={(id) => open("add", id)} />}
+          {tab === "racks" && <RacksTab racks={racks} onAdd={(id) => open("add", id)} onChanged={reload} />}
 
           {tab === "add" && (
             racks.length === 0 ? (
@@ -84,7 +85,7 @@ export function RackHome() {
   );
 }
 
-function RacksTab({ racks, onAdd }) {
+function RacksTab({ racks, onAdd, onChanged }) {
   const nav = useNavigate();
   const [show, setShow] = useState(false);
   const [form, setForm] = useState({ rackCode: "", rackName: "", godown: "", section: "", description: "" });
@@ -108,6 +109,7 @@ function RacksTab({ racks, onAdd }) {
         <button className="au-btn au-btn-primary rk-big" onClick={() => setShow(!show)}>{show ? "Cancel" : "+ Make a new rack"}</button>
         {racks.length > 0 && <button className="au-btn rk-big" onClick={() => setPrinting(racks)}>Print all labels</button>}
         {racks.length > 0 && <OfferSignBatchButton racks={racks} />}
+        {racks.length > 0 && <PrintableRacksButton racks={racks} onChanged={onChanged} />}
       </div>
 
       {show && (

@@ -39,6 +39,10 @@
 
 .rk-camera { width: 100%; height: 34vh; min-height: 200px; object-fit: cover; background: #000; border-radius: 10px; }
 
+.rk-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.rk-chip { display: inline-flex; align-items: center; gap: .25rem; padding-left: .75rem; border: 1px solid var(--line); border-radius: 8px; font-weight: 700; overflow-wrap: anywhere; }
+.rk-chip button { min-width: 44px; min-height: 44px; font: inherit; font-size: 1.25rem; border: 0; background: none; color: inherit; cursor: pointer; }
+
 .rk-signrow { display: flex; gap: .75rem; align-items: flex-start; padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .rk-signrow .rk-info { flex: 1; min-width: 0; gap: .4rem; }
 
